@@ -1,0 +1,26 @@
+[project]
+name = "suito-trainer"
+version = "0.1.0"
+description = "Ride an FTMS smart trainer (Elite Suito) in ERG or resistance mode from the console"
+requires-python = ">=3.11"
+dependencies = ["bleak>=0.22"]
+
+[project.scripts]
+suito = "suito_trainer.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "mypy>=1.13", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+strict = true
+
+[tool.ruff]
+line-length = 120
