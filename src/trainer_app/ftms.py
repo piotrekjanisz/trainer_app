@@ -64,7 +64,7 @@ class ControlResponse:
     result: ResultCode
 
     @classmethod
-    def parse(cls, data: bytes) -> "ControlResponse":
+    def parse(cls, data: bytes) -> ControlResponse:
         if len(data) < 3 or data[0] != OpCode.RESPONSE:
             raise ValueError(f"Not a control point response: {data.hex()}")
         return cls(request=data[1], result=ResultCode(data[2]))
@@ -93,7 +93,7 @@ class TargetFeatures:
     power: bool
 
     @classmethod
-    def parse(cls, data: bytes) -> "TargetFeatures":
+    def parse(cls, data: bytes) -> TargetFeatures:
         _machine, target = struct.unpack_from("<II", data)
         return cls(resistance=bool(target & 1 << 2), power=bool(target & 1 << 3))
 
@@ -107,7 +107,7 @@ class ResistanceRange:
     step: int
 
     @classmethod
-    def parse(cls, data: bytes) -> "ResistanceRange":
+    def parse(cls, data: bytes) -> ResistanceRange:
         minimum, maximum, step = struct.unpack_from("<hhH", data)
         return cls(minimum, maximum, max(step, 1))
 
@@ -128,7 +128,7 @@ class PowerRange:
     maximum: int
 
     @classmethod
-    def parse(cls, data: bytes) -> "PowerRange":
+    def parse(cls, data: bytes) -> PowerRange:
         minimum, maximum, _step = struct.unpack_from("<hhH", data)
         return cls(minimum, maximum)
 
@@ -173,7 +173,7 @@ class IndoorBikeData:
     heart_rate_bpm: float | None = None
 
     @classmethod
-    def parse(cls, data: bytes) -> "IndoorBikeData":
+    def parse(cls, data: bytes) -> IndoorBikeData:
         (flags,) = struct.unpack_from("<H", data)
         present = flags ^ 1  # flip "more data" so every bit reads as "field present"
         offset = 2

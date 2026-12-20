@@ -1,31 +1,34 @@
-# suito-trainer
+# trainer_app
 
-Ride an Elite Suito (or any Bluetooth FTMS smart trainer) from the console in two modes:
+Ride any Bluetooth FTMS smart trainer from the terminal in two modes:
 
 - **ERG**: the trainer holds a target power whatever your cadence or gear.
 - **Resistance**: a fixed brake level, given as 0-100% of the range the trainer reports.
 
 ## Run
 
-WSL2 has no Bluetooth, so run it with Windows Python. From PowerShell, with [uv](https://docs.astral.sh/uv/)
-installed (`winget install astral-sh.uv`):
+With [uv](https://docs.astral.sh/uv/) installed:
 
-```powershell
-uv tool install \\wsl.localhost\Ubuntu-20.04\home\piotrekjanisz\work\suito-trainer
-suito                     # scans for a trainer named like "SUITO"
-suito --address <MAC>     # or connect directly
+```sh
+uv run trainer_app                     # connects to the first FTMS trainer it finds
+uv run trainer_app --name SUITO        # or the one with this in its name
+uv run trainer_app --address <MAC>     # or connect directly
+uv run trainer_app --demo              # simulated trainer, no Bluetooth needed
 ```
+
+`uv tool install .` makes `trainer_app` available everywhere. WSL2 has no Bluetooth: there, install it with Windows
+Python instead, running `uv tool install <\\wsl.localhost path to this directory>` from PowerShell.
 
 Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to one app at a time.
 
-```
-erg 200      hold 200 W
-res 40       brake at 40% of the trainer's range
-+ / -        +-10 W in ERG, +-5% in resistance mode; "+ 25" for a custom step
-quit
-```
+| Key | |
+|---|---|
+| `e` | ERG: type the watts, Enter |
+| `r` | resistance: type the percentage of the trainer's range, Enter |
+| up / down, `+` / `-` | +-10 W in ERG, +-5% in resistance mode |
+| `q` | disconnect and quit |
 
-A status line with power, cadence, speed (and heart rate, if the trainer relays it) prints every 2 s.
+If the connection drops, the app reconnects and restores your target.
 
 ## Develop
 
@@ -33,6 +36,7 @@ A status line with power, cadence, speed (and heart rate, if the trainer relays 
 uv run pytest && uv run mypy src tests && uv run ruff check src tests
 ```
 
-`ftms.py` is the protocol (pure, tested), `trainer.py` the Bluetooth connection, `cli.py` the console.
+`ftms.py` is the protocol (pure, tested), `trainer.py` the Bluetooth connection, `tui.py` the
+[Textual](https://textual.textualize.io/) app, `simulator.py` the pretend trainer behind `--demo`.
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".
