@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import deque
+from dataclasses import dataclass
 from typing import ClassVar
 
 from bleak.exc import BleakError
@@ -25,6 +26,30 @@ class DataReceived(Message):
     def __init__(self, data: ftms.IndoorBikeData) -> None:
         super().__init__()
         self.data = data
+
+
+@dataclass(frozen=True)
+class ConnectedDevice:
+    name: str
+    address: str
+    details: str
+
+
+class DevicePane(Vertical):
+    """Lists the connected devices, or says what is happening while there are none."""
+
+    def compose(self) -> ComposeResult:
+        self.border_title = "Devices"
+        yield Label(markup=False)
+
+    def show(self, devices: list[ConnectedDevice]) -> None:
+        self._update("\n".join(f"● {device.name}  {device.address}  {device.details}" for device in devices))
+
+    def show_none(self, reason: str) -> None:
+        self._update(f"○ {reason}")
+
+    def _update(self, text: str) -> None:
+        self.query_one(Label).update(text)
 
 
 class Metric(Vertical):
@@ -77,7 +102,8 @@ class RideApp(App[None]):
     ENABLE_COMMAND_PALETTE = False
     AUTO_FOCUS = None
     CSS = """
-    #connection { width: 100%; padding: 0 1; background: $panel; }
+    DevicePane { height: auto; padding: 0 1; border: round $primary; }
+    DevicePane Label { width: 100%; }
     #metrics { height: 6; margin-top: 1; }
     Metric { width: 1fr; height: auto; align-horizontal: center; }
     Metric Label, Metric Digits { width: 100%; text-align: center; }
@@ -107,7 +133,7 @@ class RideApp(App[None]):
         self._connection: Worker[None] | None = None
 
     def compose(self) -> ComposeResult:
-        yield Label(id="connection", markup=False)
+        yield DevicePane()
         with Horizontal(id="metrics"):
             yield Metric("POWER W", "{:.0f}", id="power")
             yield Metric("CADENCE RPM", "{:.0f}", id="cadence")
@@ -171,9 +197,6 @@ class RideApp(App[None]):
         pending = "" if self._wanted == self._confirmed else " ..."
         self.query_one("#target", Label).update(f"Target: {describe(self._wanted)}{pending}")
 
-    def _show_connection(self, text: str) -> None:
-        self.query_one("#connection", Label).update(text)
-
     def _want(self, mode: Mode) -> None:
         self._wanted = mode
         self._show_target()
@@ -182,7 +205,7 @@ class RideApp(App[None]):
     @work
     async def _stay_connected(self) -> None:
         while True:
-            self._show_connection("Looking for the trainer...")
+            self.query_one(DevicePane).show_none("Looking for the trainer...")
             try:
                 await self._ride()
                 problem = "Connection lost"
@@ -191,7 +214,7 @@ class RideApp(App[None]):
             self._confirmed = Free()
             self._show_target()
             self._show_metrics(ftms.IndoorBikeData())
-            self._show_connection(f"{problem} - retrying")
+            self.query_one(DevicePane).show_none(f"{problem} - retrying")
             await asyncio.sleep(RETRY_DELAY_S)
 
     async def _ride(self) -> None:
@@ -213,7 +236,9 @@ class RideApp(App[None]):
             trainer = await Trainer.connect(client, __on_data)
             resistance = trainer.capabilities.resistance
             self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
-            self._show_connection(f"Connected - {_describe_capabilities(trainer)}")
+            self.query_one(DevicePane).show(
+                [ConnectedDevice(client.name, client.address, _describe_capabilities(trainer))]
+            )
             while not disconnected:
                 self._wake.clear()
                 if self._wanted != self._confirmed:

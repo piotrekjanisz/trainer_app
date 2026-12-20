@@ -108,11 +108,26 @@ async def test_reconnects_and_restores_the_target(monkeypatch: pytest.MonkeyPatc
         assert (recorder.opened, recorder.closed) == (2, 1)
 
 
+async def test_device_pane_lists_the_trainer_only_while_connected() -> None:
+    recorder = Recorder()
+    app = RideApp(recorder.connect)
+    async with app.run_test() as pilot:
+        await _until(
+            pilot,
+            lambda: (
+                _text(app, "DevicePane Label")
+                == "● Simulated trainer  00:00:00:00:00:00  ERG: 0-900 W, resistance: level 0-20"
+            ),
+        )
+        recorder.drop()
+        await _until(pilot, lambda: _text(app, "DevicePane Label") == "○ Connection lost - retrying")
+
+
 async def test_quit_disconnects() -> None:
     recorder = Recorder()
     app = RideApp(recorder.connect)
     async with app.run_test() as pilot:
-        await _until(pilot, lambda: _text(app, "#connection").startswith("Connected"))
+        await _until(pilot, lambda: _text(app, "DevicePane Label").startswith("●"))
         await pilot.press("q")
         await _until(pilot, lambda: not app.is_running)
         assert recorder.closed == 1

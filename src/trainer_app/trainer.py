@@ -19,7 +19,13 @@ NotifyCallback = Callable[[BleakGATTCharacteristic, bytearray], None]
 
 
 class GattClient(Protocol):
-    """The part of BleakClient the trainer uses."""
+    """The part of BleakClient the app uses."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def address(self) -> str: ...
 
     async def read_gatt_char(self, char_specifier: str) -> bytearray: ...
 

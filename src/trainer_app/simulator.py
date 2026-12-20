@@ -26,6 +26,9 @@ _DATA_FLAGS = 1 << 2 | 1 << 6 | 1 << 9
 
 
 class SimulatedTrainer:
+    name = "Simulated trainer"
+    address = "00:00:00:00:00:00"
+
     def __init__(self) -> None:
         self._callbacks: dict[str, NotifyCallback] = {}
         self._target_w = 120.0

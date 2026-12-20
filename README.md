@@ -28,7 +28,7 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 | up / down, `+` / `-` | +-5 W in ERG, +-1% in resistance mode (or one trainer level, if that is coarser) |
 | `q` | disconnect and quit |
 
-If the connection drops, the app reconnects and restores your target.
+The Devices pane lists what is connected. If the connection drops, the app reconnects and restores your target.
 
 ## Develop
 

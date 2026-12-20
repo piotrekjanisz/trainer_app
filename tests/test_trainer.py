@@ -15,6 +15,9 @@ POWER_RANGE = bytes.fromhex("000084030100")  # 0-900 W
 class FakeTrainer:
     """Answers the control point the way an FTMS trainer does."""
 
+    name = "Fake"
+    address = "00:00:00:00:00:00"
+
     def __init__(self, target_features: int = 0b1100, resistance_encoding: ftms.ResistanceEncoding = "sint16") -> None:
         self._characteristics = {
             ftms.FEATURE: bytes(4) + target_features.to_bytes(4, "little"),
