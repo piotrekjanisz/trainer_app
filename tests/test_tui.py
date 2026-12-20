@@ -59,10 +59,12 @@ async def test_typing_a_target_then_nudging() -> None:
         await pilot.press("e", "2", "0", "0", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
         await pilot.press("up")
-        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 210 W")
+        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 205 W")
         await pilot.press("r", "5", "0", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: resistance 50%")
-    assert recorder.written == ["00", "07", "05c800", "05d200", "046400"]
+        await pilot.press("up")
+        await _until(pilot, lambda: _text(app, "#target") == "Target: resistance 51%")
+    assert recorder.written == ["00", "07", "05c800", "05cd00", "046400", "046600"]
 
 
 async def test_target_is_clamped_to_the_trainer_range() -> None:

@@ -101,6 +101,7 @@ class RideApp(App[None]):
         self._connector = connector
         self._wanted: Mode = Free()
         self._confirmed: Mode = Free()
+        self._resistance_step_percent = 0.0
         self._wake = asyncio.Event()
         self._power = deque([0.0] * POWER_HISTORY_SAMPLES, maxlen=POWER_HISTORY_SAMPLES)
         self._connection: Worker[None] | None = None
@@ -132,7 +133,7 @@ class RideApp(App[None]):
         self.exit()
 
     def action_nudge(self, up: bool) -> None:
-        target = nudged(self._wanted, up)
+        target = nudged(self._wanted, up, self._resistance_step_percent)
         if target is None:
             self.notify("Pick a mode first: e for ERG, r for resistance", severity="warning")
         else:
@@ -210,6 +211,8 @@ class RideApp(App[None]):
 
         async with self._connector(__on_disconnect) as client:
             trainer = await Trainer.connect(client, __on_data)
+            resistance = trainer.capabilities.resistance
+            self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
             self._show_connection(f"Connected - {_describe_capabilities(trainer)}")
             while not disconnected:
                 self._wake.clear()

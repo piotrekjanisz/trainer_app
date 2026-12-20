@@ -25,7 +25,7 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 |---|---|
 | `e` | ERG: type the watts, Enter |
 | `r` | resistance: type the percentage of the trainer's range, Enter |
-| up / down, `+` / `-` | +-10 W in ERG, +-5% in resistance mode |
+| up / down, `+` / `-` | +-5 W in ERG, +-1% in resistance mode (or one trainer level, if that is coarser) |
 | `q` | disconnect and quit |
 
 If the connection drops, the app reconnects and restores your target.

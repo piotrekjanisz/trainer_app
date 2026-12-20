@@ -116,6 +116,10 @@ class ResistanceRange:
         raw = self.minimum + clamped / 100 * (self.maximum - self.minimum)
         return self.minimum + round((raw - self.minimum) / self.step) * self.step
 
+    @property
+    def step_percent(self) -> float:
+        return self.percent_of(self.minimum + self.step)
+
     def percent_of(self, tenths: float) -> float:
         if self.maximum == self.minimum:
             return 0.0

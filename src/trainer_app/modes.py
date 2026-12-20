@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-ERG_STEP_W = 10
-RESISTANCE_STEP_PERCENT = 5.0
+ERG_STEP_W = 5
+RESISTANCE_STEP_PERCENT = 1.0
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,8 @@ class Resistance:
 Mode = Free | Erg | Resistance
 
 
-def nudged(mode: Mode, up: bool) -> Erg | Resistance | None:
+def nudged(mode: Mode, up: bool, trainer_step_percent: float = 0.0) -> Erg | Resistance | None:
+    """Moves resistance by at least the trainer's own step, as a smaller change would round back to the same level."""
     sign = 1 if up else -1
     match mode:
         case Free():
@@ -32,7 +33,7 @@ def nudged(mode: Mode, up: bool) -> Erg | Resistance | None:
         case Erg(watts):
             return Erg(watts + sign * ERG_STEP_W)
         case Resistance(percent):
-            return Resistance(percent + sign * RESISTANCE_STEP_PERCENT)
+            return Resistance(percent + sign * max(RESISTANCE_STEP_PERCENT, trainer_step_percent))
 
 
 def describe(mode: Mode) -> str:

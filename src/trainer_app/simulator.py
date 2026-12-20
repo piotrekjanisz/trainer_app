@@ -18,7 +18,7 @@ MAX_POWER_W = 900
 
 _CHARACTERISTICS = {
     ftms.FEATURE: struct.pack("<II", 0, 1 << 2 | 1 << 3),
-    ftms.SUPPORTED_RESISTANCE_RANGE: struct.pack("<hhH", 0, MAX_RESISTANCE_TENTHS, 10),
+    ftms.SUPPORTED_RESISTANCE_RANGE: struct.pack("<hhH", 0, MAX_RESISTANCE_TENTHS, 1),
     ftms.SUPPORTED_POWER_RANGE: struct.pack("<hhH", 0, MAX_POWER_W, 1),
 }
 # Speed (present when bit 0 is clear), cadence, power and heart rate.
