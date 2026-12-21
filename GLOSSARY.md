@@ -1,0 +1,22 @@
+# Glossary
+
+**Trainer**: the FTMS smart trainer. The only device that takes targets (ERG power or resistance), and the one the
+app needs to ride.
+
+**Sensor**: a device the app only reads from: a heart-rate strap or a power meter. A sensor is optional, connects and
+reconnects on its own, and never stops the trainer from working. _Avoid_: accessory, peripheral (the trainer is a
+peripheral too).
+
+**Heart-rate strap**: a sensor offering the Bluetooth Heart Rate Service (0x180D). Also covers watches and armbands that
+broadcast HR.
+
+**Power meter**: a sensor offering the Bluetooth Cycling Power Service (0x1818): pedals, cranks or a spider. Measures
+power at the bike, unlike the trainer's own estimate. The app reads power and cadence from it.
+
+**Fallback**: the reading a metric shows when its preferred source is missing or stale: the trainer's HR when no strap
+is sending, the trainer's power and cadence when no power meter is sending. A source is stale after 3 s without data.
+
+**Power match**: (not built yet) ERG in which the app keeps adjusting the trainer's target so that the *power meter*,
+rather than the trainer, reads the wanted watts.
+
+**Remembered devices**: (not built yet) the sensors and trainer the app connected to before, used again without flags.
