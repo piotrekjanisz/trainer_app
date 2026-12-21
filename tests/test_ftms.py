@@ -1,6 +1,6 @@
 import pytest
 
-from suito_trainer import ftms
+from trainer_app import ftms
 
 
 @pytest.mark.parametrize(

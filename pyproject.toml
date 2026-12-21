@@ -1,12 +1,15 @@
 [project]
-name = "suito-trainer"
+name = "trainer-app"
 version = "0.1.0"
-description = "Ride an FTMS smart trainer (Elite Suito) in ERG or resistance mode from the console"
-requires-python = ">=3.11"
-dependencies = ["bleak>=0.22"]
+description = "Ride an FTMS smart trainer in ERG or resistance mode from the terminal"
+requires-python = "==3.14.*"
+dependencies = [
+    "bleak>=1.1",
+    "textual>=8.2.8",
+]
 
 [project.scripts]
-suito = "suito_trainer.cli:main"
+trainer_app = "trainer_app.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "mypy>=1.13", "ruff>=0.8"]

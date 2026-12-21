@@ -1,7 +1,12 @@
-import pytest
+from collections.abc import Callable
 
-from suito_trainer import ftms
-from suito_trainer.trainer import NotifyCallback, Trainer
+import pytest
+from bleak import BleakScanner
+from bleak.backends.device import BLEDevice
+from bleak.backends.scanner import AdvertisementData
+
+from trainer_app import ftms
+from trainer_app.trainer import NotifyCallback, Trainer
 
 RESISTANCE_RANGE = bytes.fromhex("0000c8000a00")  # 0-20.0, step 1.0
 POWER_RANGE = bytes.fromhex("000084030100")  # 0-900 W
@@ -9,6 +14,9 @@ POWER_RANGE = bytes.fromhex("000084030100")  # 0-900 W
 
 class FakeTrainer:
     """Answers the control point the way an FTMS trainer does."""
+
+    name = "Fake"
+    address = "00:00:00:00:00:00"
 
     def __init__(self, target_features: int = 0b1100, resistance_encoding: ftms.ResistanceEncoding = "sint16") -> None:
         self._characteristics = {
@@ -68,3 +76,24 @@ async def test_set_resistance_settles_on_the_encoding_the_trainer_accepts(encodi
     fake.written.clear()
     assert await trainer.set_resistance(resistance, 50) == (100, ftms.ResultCode.SUCCESS)
     assert fake.written == ["046400" if encoding == "sint16" else "0464"]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [(None, "KICKR CORE"), ("suito", "SUITO 123"), ("neo", None)],
+)
+async def test_find_matches_any_ftms_device_or_the_given_name(
+    monkeypatch: pytest.MonkeyPatch, name: str | None, expected: str | None
+) -> None:
+    nearby = [("Headphones", []), ("KICKR CORE", [ftms.FTMS_SERVICE]), ("SUITO 123", [ftms.FTMS_SERVICE])]
+
+    async def __scan(matches: Callable[[BLEDevice, AdvertisementData], bool], timeout: float) -> BLEDevice | None:
+        for local_name, services in nearby:
+            device = BLEDevice("00:00:00:00:00:00", local_name, None)
+            if matches(device, AdvertisementData(local_name, {}, {}, services, None, -50, ())):
+                return device
+        return None
+
+    monkeypatch.setattr(BleakScanner, "find_device_by_filter", __scan)
+    found = await Trainer.find(name)
+    assert (found and found.name) == expected
