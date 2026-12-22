@@ -16,6 +16,15 @@ power at the bike, unlike the trainer's own estimate. The app reads power and ca
 **Fallback**: the reading a metric shows when its preferred source is missing or stale: the trainer's HR when no strap
 is sending, the trainer's power and cadence when no power meter is sending. A source is stale after 3 s without data.
 
+**Source**: where a reading comes from: the trainer, the heart-rate strap or the power meter. Each metric has a
+preferred source and a fallback.
+
+**Sample**: one set of readings from a source (power, cadence, speed, heart rate), each possibly missing. Every
+source's data is turned into a sample, so the rules for choosing a source don't depend on the protocol.
+
+**Status**: where a device's connection stands: looking for it, connected, or retrying after a failure. The Devices
+pane shows one per device. _Avoid_: state (too general).
+
 **Power match**: (not built yet) ERG in which the app keeps adjusting the trainer's target so that the *power meter*,
 rather than the trainer, reads the wanted watts.
 
