@@ -6,8 +6,9 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import Digits, Label
 
-from trainer_app import ftms, simulator, tui
-from trainer_app.simulator import SimulatedTrainer, connect_simulated
+from trainer_app import ftms, readings, simulator, tui
+from trainer_app.readings import Source
+from trainer_app.simulator import SimulatedStrap, SimulatedTrainer, connect_simulated
 from trainer_app.trainer import GattClient
 from trainer_app.tui import RideApp
 
@@ -54,7 +55,7 @@ def _text(app: RideApp, selector: str) -> str:
 
 async def test_typing_a_target_then_nudging() -> None:
     recorder = Recorder()
-    app = RideApp(recorder.connect)
+    app = RideApp({Source.TRAINER: recorder.connect})
     async with app.run_test() as pilot:
         await pilot.press("e", "2", "0", "0", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
@@ -68,7 +69,7 @@ async def test_typing_a_target_then_nudging() -> None:
 
 
 async def test_target_is_clamped_to_the_trainer_range() -> None:
-    app = RideApp(Recorder().connect)
+    app = RideApp({Source.TRAINER: Recorder().connect})
     async with app.run_test() as pilot:
         await pilot.press("e", *"9999", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 900 W")
@@ -76,7 +77,7 @@ async def test_target_is_clamped_to_the_trainer_range() -> None:
 
 async def test_letters_and_escape_in_the_entry_change_nothing() -> None:
     recorder = Recorder()
-    app = RideApp(recorder.connect)
+    app = RideApp({Source.TRAINER: recorder.connect})
     async with app.run_test() as pilot:
         await pilot.press("e", "2", "q", "r", "escape")
         await pilot.pause()
@@ -87,7 +88,7 @@ async def test_letters_and_escape_in_the_entry_change_nothing() -> None:
 
 
 async def test_rejected_target_falls_back_to_the_last_accepted_one() -> None:
-    app = RideApp(Recorder(rejected=ftms.OpCode.SET_TARGET_RESISTANCE).connect)
+    app = RideApp({Source.TRAINER: Recorder(rejected=ftms.OpCode.SET_TARGET_RESISTANCE).connect})
     async with app.run_test() as pilot:
         await pilot.press("e", *"150", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 150 W")
@@ -98,7 +99,7 @@ async def test_rejected_target_falls_back_to_the_last_accepted_one() -> None:
 async def test_reconnects_and_restores_the_target(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tui, "RETRY_DELAY_S", 0.01)
     recorder = Recorder()
-    app = RideApp(recorder.connect)
+    app = RideApp({Source.TRAINER: recorder.connect})
     async with app.run_test() as pilot:
         await pilot.press("e", *"200", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
@@ -110,22 +111,22 @@ async def test_reconnects_and_restores_the_target(monkeypatch: pytest.MonkeyPatc
 
 async def test_device_pane_lists_the_trainer_only_while_connected() -> None:
     recorder = Recorder()
-    app = RideApp(recorder.connect)
+    app = RideApp({Source.TRAINER: recorder.connect})
     async with app.run_test() as pilot:
         await _until(
             pilot,
             lambda: (
                 _text(app, "DevicePane Label")
-                == "● Simulated trainer  00:00:00:00:00:00  ERG: 0-900 W, resistance: level 0-20"
+                == "● Trainer  Simulated trainer  00:00:00:00:00:00  ERG: 0-900 W, resistance: level 0-20"
             ),
         )
         recorder.drop()
-        await _until(pilot, lambda: _text(app, "DevicePane Label") == "○ Connection lost - retrying")
+        await _until(pilot, lambda: _text(app, "DevicePane Label") == "○ Trainer  Connection lost - retrying")
 
 
 async def test_quit_disconnects() -> None:
     recorder = Recorder()
-    app = RideApp(recorder.connect)
+    app = RideApp({Source.TRAINER: recorder.connect})
     async with app.run_test() as pilot:
         await _until(pilot, lambda: _text(app, "DevicePane Label").startswith("●"))
         await pilot.press("q")
@@ -135,8 +136,43 @@ async def test_quit_disconnects() -> None:
 
 async def test_shows_live_data(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.01)
-    app = RideApp(connect_simulated)
+    app = RideApp({Source.TRAINER: connect_simulated})
     async with app.run_test() as pilot:
         await _until(pilot, lambda: app.query_one("#power Digits", Digits).value != "--")
         assert app.query_one("#heart-rate Digits", Digits).value != "--"
         await pilot.press("q")
+
+
+class StrapRecorder:
+    """Connects to simulated straps that send all the time, and can drop the current one."""
+
+    def __init__(self, heart_rate: int) -> None:
+        self.heart_rate = heart_rate
+        self.drop: Callable[[], None] = lambda: None
+
+    @asynccontextmanager
+    async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        self.drop = on_disconnect
+        strap = SimulatedStrap(heart_rate=lambda: self.heart_rate)
+        sending = asyncio.create_task(strap.ride())
+        try:
+            yield strap
+        finally:
+            sending.cancel()
+
+
+async def test_shows_the_strap_heart_rate_then_the_trainer_one_once_the_strap_drops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.01)
+    monkeypatch.setattr(readings, "STALE_AFTER_S", 0.2)
+    monkeypatch.setattr(tui, "RETRY_DELAY_S", 1.0)
+    strap = StrapRecorder(heart_rate=151)
+    app = RideApp({Source.TRAINER: connect_simulated, Source.HEART_RATE_STRAP: strap.connect})
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: app.query_one("#heart-rate Digits", Digits).value == "151")
+        assert "● Heart rate  Simulated strap  00:00:00:00:00:01  battery 85%" in _text(app, "DevicePane Label")
+        strap.drop()
+        await _until(pilot, lambda: app.query_one("#heart-rate Digits", Digits).value != "151")
+        assert app.query_one("#heart-rate Digits", Digits).value != "--"  # the trainer's
+        assert "○ Heart rate  Connection lost - retrying" in _text(app, "DevicePane Label")

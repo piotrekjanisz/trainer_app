@@ -6,7 +6,7 @@ from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 
 from trainer_app import ftms
-from trainer_app.trainer import NotifyCallback, Trainer
+from trainer_app.trainer import NotifyCallback, Trainer, find
 
 RESISTANCE_RANGE = bytes.fromhex("0000c8000a00")  # 0-20.0, step 1.0
 POWER_RANGE = bytes.fromhex("000084030100")  # 0-900 W
@@ -95,5 +95,5 @@ async def test_find_matches_any_ftms_device_or_the_given_name(
         return None
 
     monkeypatch.setattr(BleakScanner, "find_device_by_filter", __scan)
-    found = await Trainer.find(name)
+    found = await find(ftms.FTMS_SERVICE, name)
     assert (found and found.name) == expected
