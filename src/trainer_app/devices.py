@@ -6,7 +6,7 @@ Adding a device means adding its description here.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from trainer_app import ftms, hrs, strap
+from trainer_app import cps, ftms, hrs, power_meter, strap
 from trainer_app.bluetooth import Connector, GattClient
 from trainer_app.readings import Sample, Source
 from trainer_app.simulator import Demo
@@ -35,6 +35,9 @@ TRAINER = Device("Trainer", "FTMS trainer", ftms.FTMS_SERVICE, lambda demo: demo
 SENSORS: dict[Source, Sensor] = {
     Source.HEART_RATE_STRAP: Sensor(
         "Heart rate", "heart-rate strap", hrs.HEART_RATE_SERVICE, lambda demo: demo.strap, _read_heart_rate
+    ),
+    Source.POWER_METER: Sensor(
+        "Power", "power meter", cps.CYCLING_POWER_SERVICE, lambda demo: demo.power_meter, power_meter.connect
     ),
 }
 

@@ -1,4 +1,4 @@
-"""A pretend trainer, for trying the app without a bike."""
+"""A pretend trainer and sensors, for trying the app without a bike."""
 
 import asyncio
 import random
@@ -10,7 +10,7 @@ from typing import cast
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
-from trainer_app import ftms, hrs, strap
+from trainer_app import cps, ftms, hrs, strap
 from trainer_app.bluetooth import GattClient, NotifyCallback
 
 DATA_PERIOD_S = 0.5
@@ -104,8 +104,51 @@ class SimulatedStrap:
         self._callbacks[hrs.HEART_RATE_MEASUREMENT](cast(BleakGATTCharacteristic, None), bytearray(data))
 
 
+class SimulatedPowerMeter:
+    name = "Simulated power meter"
+    address = "00:00:00:00:00:02"
+
+    def __init__(
+        self, power: Callable[[], int] = lambda: 200, cadence_rpm: float = 88, battery_percent: int | None = 70
+    ) -> None:
+        self._power = power
+        self._cadence_rpm = cadence_rpm
+        self._battery_percent = battery_percent
+        self._callbacks: dict[str, NotifyCallback] = {}
+        self._elapsed_s = 0.0
+        self._revolutions = 0.0
+
+    async def read_gatt_char(self, char_specifier: str) -> bytearray:
+        if char_specifier != strap.BATTERY_LEVEL or self._battery_percent is None:
+            raise BleakError(f"Characteristic {char_specifier} was not found")
+        return bytearray([self._battery_percent])
+
+    async def write_gatt_char(self, char_specifier: str, data: bytes, response: bool) -> None:
+        raise BleakError("This power meter takes no writes")
+
+    async def start_notify(self, char_specifier: str, callback: NotifyCallback) -> None:
+        self._callbacks[char_specifier] = callback
+
+    async def ride(self) -> None:
+        while True:
+            await asyncio.sleep(DATA_PERIOD_S)
+            if cps.CYCLING_POWER_MEASUREMENT in self._callbacks:
+                self.send(DATA_PERIOD_S)
+
+    def send(self, elapsed_s: float) -> None:
+        """Pedals on for `elapsed_s`, then sends one measurement with crank revolution data."""
+        self._elapsed_s += elapsed_s
+        self._revolutions += self._cadence_rpm / 60 * elapsed_s
+        whole = int(self._revolutions)
+        last_revolution_s = self._elapsed_s - (self._revolutions - whole) * 60 / self._cadence_rpm
+        data = struct.pack(
+            "<HhHH", 1 << 5, self._power(), whole % 65536, round(last_revolution_s * 1024) % 65536
+        )
+        self._callbacks[cps.CYCLING_POWER_MEASUREMENT](cast(BleakGATTCharacteristic, None), bytearray(data))
+
+
 class Demo:
-    """Simulated devices sharing one pretend rider, whose heart rate follows the trainer's power."""
+    """Simulated devices sharing one pretend rider, whose heart rate and pedal power follow the trainer's power."""
 
     def __init__(self) -> None:
         self._trainer: SimulatedTrainer | None = None
@@ -127,6 +170,19 @@ class Demo:
             yield strap
         finally:
             sending.cancel()
+
+    @asynccontextmanager
+    async def power_meter(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        power_meter = SimulatedPowerMeter(power=self._power_at_the_pedals, cadence_rpm=88)
+        sending = asyncio.create_task(power_meter.ride())
+        try:
+            yield power_meter
+        finally:
+            sending.cancel()
+
+    def _power_at_the_pedals(self) -> int:
+        power = 0.0 if self._trainer is None else self._trainer.power_w
+        return max(0, round(power * 0.97 + random.gauss(0, 3)))  # a few % off the trainer's estimate
 
     def _heart_rate(self) -> int:
         power = 0.0 if self._trainer is None else self._trainer.power_w
