@@ -1,0 +1,68 @@
+"""Keeping one device connected, and saying where its connection stands."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Never
+
+from bleak.exc import BleakError
+
+from trainer_app.trainer import Connector, GattClient, TrainerError
+
+
+@dataclass(frozen=True)
+class Looking:
+    pass
+
+
+@dataclass(frozen=True)
+class Connected:
+    name: str
+    address: str
+    details: str = ""
+
+
+@dataclass(frozen=True)
+class Retrying:
+    reason: str
+
+
+Status = Looking | Connected | Retrying
+
+# Uses a connected device until cancelled; the second argument updates the details shown for it.
+Session = Callable[[GattClient, Callable[[str], None]], Awaitable[None]]
+
+
+async def stay_connected(
+    connector: Connector, session: Session, report: Callable[[Status], None], *, retry_delay_s: float
+) -> Never:
+    """Runs `session` on the device whenever it is connected, reconnecting after a drop or failure, until cancelled."""
+    while True:
+        report(Looking())
+        report(Retrying(await _use_once(connector, session, report)))
+        await asyncio.sleep(retry_delay_s)
+
+
+async def _use_once(connector: Connector, session: Session, report: Callable[[Status], None]) -> str:
+    """Says why the connection ended."""
+    dropped = asyncio.Event()
+    try:
+        async with connector(dropped.set) as client:
+            report(Connected(client.name, client.address))
+
+            def __describe(details: str) -> None:
+                report(Connected(client.name, client.address, details))
+
+            using = asyncio.ensure_future(session(client, __describe))
+            watching = asyncio.ensure_future(dropped.wait())
+            try:
+                await asyncio.wait({using, watching}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                using.cancel()
+                watching.cancel()
+                await asyncio.gather(using, watching, return_exceptions=True)
+            if not using.cancelled():
+                using.result()  # raises what ended the session
+    except (BleakError, TrainerError, OSError) as error:  # TimeoutError is an OSError
+        return str(error) or type(error).__name__
+    return "Connection lost"

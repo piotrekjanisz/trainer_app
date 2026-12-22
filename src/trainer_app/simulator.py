@@ -8,8 +8,9 @@ from contextlib import asynccontextmanager
 from typing import cast
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
+from bleak.exc import BleakError
 
-from trainer_app import ftms
+from trainer_app import ftms, hrs, strap
 from trainer_app.trainer import GattClient, NotifyCallback
 
 DATA_PERIOD_S = 0.5
@@ -54,6 +55,10 @@ class SimulatedTrainer:
             if ftms.INDOOR_BIKE_DATA in self._callbacks:
                 self._notify(ftms.INDOOR_BIKE_DATA, self._sample())
 
+    @property
+    def power_w(self) -> float:
+        return self._power_w
+
     def _sample(self) -> bytes:
         self._power_w += (self._target_w - self._power_w) * 0.3
         power = max(0, round(self._power_w + random.gauss(0, 4)))
@@ -67,11 +72,62 @@ class SimulatedTrainer:
         self._callbacks[characteristic](cast(BleakGATTCharacteristic, None), bytearray(data))
 
 
-@asynccontextmanager
-async def connect_simulated(on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
-    trainer = SimulatedTrainer()
-    riding = asyncio.create_task(trainer.ride())
-    try:
-        yield trainer
-    finally:
-        riding.cancel()
+class SimulatedStrap:
+    name = "Simulated strap"
+    address = "00:00:00:00:00:01"
+
+    def __init__(self, heart_rate: Callable[[], int] = lambda: 120, battery_percent: int | None = 85) -> None:
+        self._heart_rate = heart_rate
+        self._battery_percent = battery_percent
+        self._callbacks: dict[str, NotifyCallback] = {}
+
+    async def read_gatt_char(self, char_specifier: str) -> bytearray:
+        if char_specifier != strap.BATTERY_LEVEL or self._battery_percent is None:
+            raise BleakError(f"Characteristic {char_specifier} was not found")
+        return bytearray([self._battery_percent])
+
+    async def write_gatt_char(self, char_specifier: str, data: bytes, response: bool) -> None:
+        raise BleakError("A heart-rate strap takes no writes")
+
+    async def start_notify(self, char_specifier: str, callback: NotifyCallback) -> None:
+        self._callbacks[char_specifier] = callback
+
+    async def ride(self) -> None:
+        while True:
+            await asyncio.sleep(DATA_PERIOD_S)
+            if hrs.HEART_RATE_MEASUREMENT in self._callbacks:
+                await self.send()
+
+    async def send(self) -> None:
+        """Sends one measurement, with skin contact."""
+        data = bytes([0b110, self._heart_rate()])
+        self._callbacks[hrs.HEART_RATE_MEASUREMENT](cast(BleakGATTCharacteristic, None), bytearray(data))
+
+
+class Demo:
+    """Simulated devices sharing one pretend rider, whose heart rate follows the trainer's power."""
+
+    def __init__(self) -> None:
+        self._trainer: SimulatedTrainer | None = None
+
+    @asynccontextmanager
+    async def trainer(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        self._trainer = SimulatedTrainer()
+        riding = asyncio.create_task(self._trainer.ride())
+        try:
+            yield self._trainer
+        finally:
+            riding.cancel()
+
+    @asynccontextmanager
+    async def strap(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        strap = SimulatedStrap(heart_rate=self._heart_rate)
+        sending = asyncio.create_task(strap.ride())
+        try:
+            yield strap
+        finally:
+            sending.cancel()
+
+    def _heart_rate(self) -> int:
+        power = 0.0 if self._trainer is None else self._trainer.power_w
+        return min(190, 95 + round(power) // 4)  # a little off the trainer's own, to tell them apart

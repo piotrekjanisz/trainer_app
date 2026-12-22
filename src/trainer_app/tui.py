@@ -1,12 +1,12 @@
 """Full-screen app for riding an FTMS trainer in ERG or resistance mode."""
 
 import asyncio
+import time
 from collections import deque
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
 from typing import ClassVar
 
-from bleak.exc import BleakError
-from textual import on, work
+from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
@@ -14,42 +14,46 @@ from textual.message import Message
 from textual.widgets import Digits, Footer, Input, Label, Sparkline
 from textual.worker import Worker, WorkerCancelled
 
-from trainer_app import ftms
+from trainer_app import ftms, strap
+from trainer_app.link import Connected, Looking, Retrying, Status, stay_connected
 from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
-from trainer_app.trainer import Connector, Trainer, TrainerError
+from trainer_app.readings import Readings, Sample, Source
+from trainer_app.trainer import Connector, GattClient, Trainer
 
 RETRY_DELAY_S = 3.0
+REDRAW_PERIOD_S = 1.0  # so a reading that goes stale is replaced even when nothing new arrives
 POWER_HISTORY_SAMPLES = 240
 
+_DEVICE_NAMES = {Source.TRAINER: "Trainer", Source.HEART_RATE_STRAP: "Heart rate"}
 
-class DataReceived(Message):
-    def __init__(self, data: ftms.IndoorBikeData) -> None:
+
+class SampleReceived(Message):
+    def __init__(self, source: Source, sample: Sample) -> None:
         super().__init__()
-        self.data = data
-
-
-@dataclass(frozen=True)
-class ConnectedDevice:
-    name: str
-    address: str
-    details: str
+        self.source = source
+        self.sample = sample
 
 
 class DevicePane(Vertical):
-    """Lists the connected devices, or says what is happening while there are none."""
+    """One line per device, saying where its connection stands."""
 
     def compose(self) -> ComposeResult:
         self.border_title = "Devices"
         yield Label(markup=False)
 
-    def show(self, devices: list[ConnectedDevice]) -> None:
-        self._update("\n".join(f"● {device.name}  {device.address}  {device.details}" for device in devices))
+    def show(self, statuses: Mapping[Source, Status]) -> None:
+        self.query_one(Label).update("\n".join(_device_line(source, status) for source, status in statuses.items()))
 
-    def show_none(self, reason: str) -> None:
-        self._update(f"○ {reason}")
 
-    def _update(self, text: str) -> None:
-        self.query_one(Label).update(text)
+def _device_line(source: Source, status: Status) -> str:
+    device = _DEVICE_NAMES[source]
+    match status:
+        case Looking():
+            return f"○ {device}  looking..."
+        case Connected(name, address, details):
+            return f"● {device}  {name}  {address}  {details}".rstrip()
+        case Retrying(reason):
+            return f"○ {device}  {reason} - retrying"
 
 
 class Metric(Vertical):
@@ -122,15 +126,18 @@ class RideApp(App[None]):
         Binding("ctrl+c", "quit", show=False, priority=True),
     ]
 
-    def __init__(self, connector: Connector) -> None:
+    def __init__(self, connectors: Mapping[Source, Connector]) -> None:
+        """`connectors` has the trainer's, and one for each sensor to use."""
         super().__init__()
-        self._connector = connector
+        self._connectors = connectors
+        self._statuses: dict[Source, Status] = {source: Looking() for source in connectors}
+        self._readings = Readings()
         self._wanted: Mode = Free()
         self._confirmed: Mode = Free()
         self._resistance_step_percent = 0.0
         self._wake = asyncio.Event()
         self._power = deque([0.0] * POWER_HISTORY_SAMPLES, maxlen=POWER_HISTORY_SAMPLES)
-        self._connection: Worker[None] | None = None
+        self._connections: list[Worker[None]] = []
 
     def compose(self) -> ComposeResult:
         yield DevicePane()
@@ -146,14 +153,26 @@ class RideApp(App[None]):
 
     def on_mount(self) -> None:
         self._show_target()
-        self._connection = self._stay_connected()
+        self.query_one(DevicePane).show(self._statuses)
+        self.set_interval(REDRAW_PERIOD_S, self._show_metrics)
+        sessions = {Source.TRAINER: self._use_trainer, Source.HEART_RATE_STRAP: self._use_strap}
+        for source, connector in self._connectors.items():
+
+            def __report(status: Status, source: Source = source) -> None:
+                self._statuses[source] = status
+                self.query_one(DevicePane).show(self._statuses)
+
+            self._connections.append(
+                self.run_worker(stay_connected(connector, sessions[source], __report, retry_delay_s=RETRY_DELAY_S))
+            )
 
     async def action_quit(self) -> None:
-        """Disconnects before exiting, so the trainer is free for the next app."""
-        if self._connection is not None:
-            self._connection.cancel()
+        """Disconnects before exiting, so the devices are free for the next app."""
+        for connection in self._connections:
+            connection.cancel()
+        for connection in self._connections:
             try:
-                await self._connection.wait()
+                await connection.wait()
             except WorkerCancelled:
                 pass
         self.exit()
@@ -179,19 +198,21 @@ class RideApp(App[None]):
         if target is not None:
             self._want(target)
 
-    @on(DataReceived)
-    def _show_data(self, message: DataReceived) -> None:
-        self._show_metrics(message.data)
-        if message.data.power_w is not None:
-            self._power.append(message.data.power_w)
+    @on(SampleReceived)
+    def _record(self, message: SampleReceived) -> None:
+        self._readings.record(message.source, message.sample, time.monotonic())
+        shown = self._show_metrics()
+        if message.source is Source.TRAINER and shown.power_w is not None:
+            self._power.append(shown.power_w)
             self.query_one(Sparkline).data = list(self._power)
 
-    def _show_metrics(self, data: ftms.IndoorBikeData) -> None:
-        self.query_one("#power", Metric).show(data.power_w)
-        self.query_one("#cadence", Metric).show(data.cadence_rpm)
-        self.query_one("#speed", Metric).show(data.speed_kmh)
-        # Trainers without a paired strap report 0.
-        self.query_one("#heart-rate", Metric).show(data.heart_rate_bpm or None)
+    def _show_metrics(self) -> Sample:
+        shown = self._readings.shown(time.monotonic())
+        self.query_one("#power", Metric).show(shown.power_w)
+        self.query_one("#cadence", Metric).show(shown.cadence_rpm)
+        self.query_one("#speed", Metric).show(shown.speed_kmh)
+        self.query_one("#heart-rate", Metric).show(shown.heart_rate_bpm)
+        return shown
 
     def _show_target(self) -> None:
         pending = "" if self._wanted == self._confirmed else " ..."
@@ -202,48 +223,41 @@ class RideApp(App[None]):
         self._show_target()
         self._wake.set()
 
-    @work
-    async def _stay_connected(self) -> None:
-        while True:
-            self.query_one(DevicePane).show_none("Looking for the trainer...")
-            try:
-                await self._ride()
-                problem = "Connection lost"
-            except (BleakError, TrainerError, OSError) as error:  # TimeoutError is an OSError
-                problem = str(error) or type(error).__name__
-            self._confirmed = Free()
-            self._show_target()
-            self._show_metrics(ftms.IndoorBikeData())
-            self.query_one(DevicePane).show_none(f"{problem} - retrying")
-            await asyncio.sleep(RETRY_DELAY_S)
+    def _receive(self, source: Source) -> Callable[[Sample], None]:
+        def __receive(sample: Sample) -> None:
+            self.post_message(SampleReceived(source, sample))
 
-    async def _ride(self) -> None:
-        """Keeps the trainer at the wanted target until it disconnects.
+        return __receive
+
+    async def _use_trainer(self, client: GattClient, describe_device: Callable[[str], None]) -> None:
+        """Keeps the trainer at the wanted target.
 
         Targets go out one at a time, always the latest, so rapid key presses collapse into few writes.
         """
-        disconnected = False
-
-        def __on_disconnect() -> None:
-            nonlocal disconnected
-            disconnected = True
-            self._wake.set()
+        receive = self._receive(Source.TRAINER)
 
         def __on_data(data: ftms.IndoorBikeData) -> None:
-            self.post_message(DataReceived(data))
+            receive(Sample(data.power_w, data.cadence_rpm, data.speed_kmh, data.heart_rate_bpm))
 
-        async with self._connector(__on_disconnect) as client:
-            trainer = await Trainer.connect(client, __on_data)
-            resistance = trainer.capabilities.resistance
-            self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
-            self.query_one(DevicePane).show(
-                [ConnectedDevice(client.name, client.address, _describe_capabilities(trainer))]
-            )
-            while not disconnected:
+        trainer = await Trainer.connect(client, __on_data)
+        resistance = trainer.capabilities.resistance
+        self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
+        describe_device(_describe_capabilities(trainer))
+        try:
+            while True:
                 self._wake.clear()
                 if self._wanted != self._confirmed:
                     await self._apply(trainer, self._wanted)
                 await self._wake.wait()
+        finally:
+            self._confirmed = Free()
+            self._show_target()
+
+    async def _use_strap(self, client: GattClient, describe_device: Callable[[str], None]) -> None:
+        receive = self._receive(Source.HEART_RATE_STRAP)
+        battery = await strap.connect(client, lambda heart_rate: receive(Sample(heart_rate_bpm=heart_rate)))
+        describe_device("" if battery is None else f"battery {battery}%")
+        await asyncio.Event().wait()
 
     async def _apply(self, trainer: Trainer, mode: Mode) -> None:
         try:

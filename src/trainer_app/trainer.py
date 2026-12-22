@@ -58,18 +58,6 @@ class Trainer:
         self._lock = asyncio.Lock()
         self._resistance_encoding: ftms.ResistanceEncoding = "sint16"
 
-    @staticmethod
-    async def find(name: str | None, timeout_s: float = 15.0) -> BLEDevice | None:
-        """The first trainer whose name contains `name`, or without one, the first device advertising FTMS."""
-
-        def __matches(device: BLEDevice, advertisement: AdvertisementData) -> bool:
-            if name is None:
-                return ftms.FTMS_SERVICE in advertisement.service_uuids
-            advertised = advertisement.local_name or device.name or ""
-            return name.lower() in advertised.lower()
-
-        return await BleakScanner.find_device_by_filter(__matches, timeout=timeout_s)
-
     @classmethod
     async def connect(cls, client: GattClient, on_data: Callable[[ftms.IndoorBikeData], None]) -> Trainer:
         features = ftms.TargetFeatures.parse(bytes(await client.read_gatt_char(ftms.FEATURE)))
@@ -129,13 +117,26 @@ class Trainer:
                         return response.result
 
 
+async def find(service: str, name: str | None, timeout_s: float = 15.0) -> BLEDevice | None:
+    """The first device whose name contains `name`, or without one, the first advertising `service`."""
+
+    def __matches(device: BLEDevice, advertisement: AdvertisementData) -> bool:
+        if name is None:
+            return service in advertisement.service_uuids
+        advertised = advertisement.local_name or device.name or ""
+        return name.lower() in advertised.lower()
+
+    return await BleakScanner.find_device_by_filter(__matches, timeout=timeout_s)
+
+
 @asynccontextmanager
 async def connect_bluetooth(
-    name: str | None, address: str | None, on_disconnect: Callable[[], None]
+    service: str, device: str, name: str | None, address: str | None, on_disconnect: Callable[[], None]
 ) -> AsyncIterator[GattClient]:
-    target = address or await Trainer.find(name)
+    """Connects to the device at `address`, or else the one `find` finds; `device` says what it is, for messages."""
+    target = address or await find(service, name)
     if target is None:
-        wanted = "FTMS trainer" if name is None else f"trainer named like '{name}'"
+        wanted = device if name is None else f"{device} named like '{name}'"
         raise TrainerError(f"No {wanted} found. Is it awake and not paired to another app?")
     async with BleakClient(target, disconnected_callback=lambda _: on_disconnect()) as client:
         yield client

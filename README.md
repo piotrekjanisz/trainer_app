@@ -14,7 +14,14 @@ uv run trainer_app                     # connects to the first FTMS trainer it f
 uv run trainer_app --name SUITO        # or the one with this in its name
 uv run trainer_app --address <MAC>     # or connect directly
 uv run trainer_app --demo              # simulated trainer, no Bluetooth needed
+uv run trainer_app --hr                # also use the first heart-rate strap found
+uv run trainer_app --hr Polar          # or the one with this in its name
+uv run trainer_app --hr-address <MAC>  # or connect to it directly
+uv run trainer_app --demo --hr         # simulated trainer and strap
 ```
+
+A heart-rate strap's reading replaces the trainer's. If the strap sends nothing for 3 s, the app shows the trainer's
+heart rate again while it reconnects; the trainer keeps holding your target either way.
 
 `uv tool install .` makes `trainer_app` available everywhere. WSL2 has no Bluetooth: there, install it with Windows
 Python instead, running `uv tool install <\\wsl.localhost path to this directory>` from PowerShell.
@@ -28,7 +35,8 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 | up / down, `+` / `-` | +-5 W in ERG, +-1% in resistance mode (or one trainer level, if that is coarser) |
 | `q` | disconnect and quit |
 
-The Devices pane lists what is connected. If the connection drops, the app reconnects and restores your target.
+The Devices pane shows each device and where its connection stands, with the strap's battery level when it reports
+one. If the trainer drops, the app reconnects and restores your target.
 
 ## Develop
 
@@ -36,7 +44,8 @@ The Devices pane lists what is connected. If the connection drops, the app recon
 uv run pytest && uv run mypy src tests && uv run ruff check src tests
 ```
 
-`ftms.py` is the protocol (pure, tested), `trainer.py` the Bluetooth connection, `tui.py` the
-[Textual](https://textual.textualize.io/) app, `simulator.py` the pretend trainer behind `--demo`.
+`ftms.py` and `hrs.py` are the protocols (pure, tested), `trainer.py` and `strap.py` the Bluetooth connections,
+`link.py` keeps each device connected, `readings.py` picks which source each metric shows, `tui.py` is the
+[Textual](https://textual.textualize.io/) app, and `simulator.py` holds the pretend devices behind `--demo`.
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".
