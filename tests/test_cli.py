@@ -1,6 +1,6 @@
 import pytest
 
-from trainer_app.cli import Bluetooth, Simulated, wanted_devices
+from trainer_app.cli import Bluetooth, Simulated, connectors, wanted_devices
 from trainer_app.readings import Source
 
 
@@ -18,3 +18,11 @@ from trainer_app.readings import Source
 )
 def test_flags_choose_the_devices(argv: list[str], expected: dict[Source, Bluetooth | Simulated]) -> None:
     assert wanted_devices(argv) == expected
+
+
+async def test_demo_connects_to_a_simulated_trainer_and_strap() -> None:
+    names = {}
+    for source, connect in connectors(wanted_devices(["--demo", "--hr"])).items():
+        async with connect(lambda: None) as device:
+            names[source] = device.name
+    assert names == {Source.TRAINER: "Simulated trainer", Source.HEART_RATE_STRAP: "Simulated strap"}
