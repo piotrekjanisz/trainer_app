@@ -209,12 +209,12 @@ class RideApp(App[None]):
             self.query_one(Sparkline).data = list(self._power)
 
     def _show_metrics(self) -> Sample:
-        shown = self._readings.shown(time.monotonic())
+        now = time.monotonic()
+        shown = self._readings.shown(now)
         self.query_one("#power", Metric).show(shown.power_w)
-        trainer_power_w = self._readings.trainer_power_w(time.monotonic())
         trainer_power = self.query_one("#trainer-power", Metric)
-        trainer_power.display = trainer_power_w is not None  # only beside a power meter's reading
-        trainer_power.show(trainer_power_w)
+        trainer_power.display = self._readings.latest(Source.POWER_METER, now).power_w is not None
+        trainer_power.show(self._readings.latest(Source.TRAINER, now).power_w)
         self.query_one("#cadence", Metric).show(shown.cadence_rpm)
         self.query_one("#speed", Metric).show(shown.speed_kmh)
         self.query_one("#heart-rate", Metric).show(shown.heart_rate_bpm)

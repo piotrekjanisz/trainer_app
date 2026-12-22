@@ -51,12 +51,9 @@ class Readings:
             heart_rate_bpm=__first(lambda sample: sample.heart_rate_bpm, Source.HEART_RATE_STRAP, Source.TRAINER),
         )
 
-    def trainer_power_w(self, at: float) -> float | None:
-        """The trainer's own power, while another source supplies the power shown."""
-        fresh = self._fresh(at)
-        if fresh.get(Source.POWER_METER, Sample()).power_w is None:
-            return None
-        return fresh.get(Source.TRAINER, Sample()).power_w
+    def latest(self, source: Source, at: float) -> Sample:
+        """What one source sent last, or an empty sample once it is stale."""
+        return self._fresh(at).get(source, Sample())
 
     def _fresh(self, at: float) -> dict[Source, Sample]:
         return {source: sample for source, (sample, sent) in self._latest.items() if at - sent <= STALE_AFTER_S}

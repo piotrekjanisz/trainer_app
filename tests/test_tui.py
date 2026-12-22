@@ -228,3 +228,4 @@ async def test_the_power_meter_drives_power_and_cadence_and_the_trainer_power_sh
         await _until(pilot, lambda: not app.query_one("#trainer-power").display)
         assert "--" not in (_digits(app, "power"), _digits(app, "cadence"))  # the trainer's
         assert _digits(app, "cadence") != "70"
+        await pilot.press("q")  # stops the power meter before the screen goes
