@@ -141,9 +141,7 @@ class SimulatedPowerMeter:
         self._revolutions += self._cadence_rpm / 60 * elapsed_s
         whole = int(self._revolutions)
         last_revolution_s = self._elapsed_s - (self._revolutions - whole) * 60 / self._cadence_rpm
-        data = struct.pack(
-            "<HhHH", 1 << 5, self._power(), whole % 65536, round(last_revolution_s * 1024) % 65536
-        )
+        data = struct.pack("<HhHH", 1 << 5, self._power(), whole % 65536, round(last_revolution_s * 1024) % 65536)
         self._callbacks[cps.CYCLING_POWER_MEASUREMENT](cast(BleakGATTCharacteristic, None), bytearray(data))
 
 

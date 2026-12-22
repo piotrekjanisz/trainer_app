@@ -11,7 +11,7 @@ def test_no_crank_data_unless_flagged() -> None:
 
 def test_crank_data_after_balance_torque_and_wheel_data() -> None:
     # Flags 0x0035: balance (1 byte), torque (2), wheel revolutions (4) and event time (2), then crank data.
-    data = bytes.fromhex("3500" "c800" "50" "3412" "01000000" "0004" "2a00" "0008")
+    data = bytes.fromhex("3500c8005034120100000000042a000008")
     assert cps.parse_measurement(data) == cps.Measurement(power_w=200, crank=cps.Crank(revolutions=42, time_1024=2048))
 
 
