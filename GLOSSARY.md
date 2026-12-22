@@ -26,6 +26,11 @@ source's data is turned into a sample, so the rules for choosing a source don't 
 pane shows one per device. _Avoid_: state (too general).
 
 **Power match**: (not built yet) ERG in which the app keeps adjusting the trainer's target so that the *power meter*,
-rather than the trainer, reads the wanted watts.
+rather than the trainer, reads the wanted watts. The trainer is sent the wanted watts divided by the correction ratio.
+On by default whenever a power meter is sending. See ADR 0002.
+
+**Correction ratio**: power meter watts ÷ trainer watts, over the last 3 minutes of usable riding. It starts each ride
+at 1.0 and is relearned throughout, because the gap between the two drifts as the trainer warms up. Shown as MATCH,
+as a percentage. _Avoid_: offset (an offset is in watts; the ratio is a factor).
 
 **Remembered devices**: (not built yet) the sensors and trainer the app connected to before, used again without flags.
