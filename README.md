@@ -44,8 +44,10 @@ one. If the trainer drops, the app reconnects and restores your target.
 uv run pytest && uv run mypy src tests && uv run ruff check src tests
 ```
 
-`ftms.py` and `hrs.py` are the protocols (pure, tested), `trainer.py` and `strap.py` the Bluetooth connections,
-`link.py` keeps each device connected, `readings.py` picks which source each metric shows, `tui.py` is the
-[Textual](https://textual.textualize.io/) app, and `simulator.py` holds the pretend devices behind `--demo`.
+`ftms.py` and `hrs.py` are the protocols (pure, tested), `bluetooth.py` finds and connects to any Bluetooth LE device,
+`trainer.py` and `strap.py` use a connected trainer or strap, `link.py` keeps each device connected, `devices.py`
+describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to read it),
+`readings.py` picks which source each metric shows, `tui.py` is the [Textual](https://textual.textualize.io/) app,
+and `simulator.py` holds the pretend devices behind `--demo`.
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".

@@ -54,12 +54,12 @@ async def find(service: str, name: str | None, timeout_s: float = 15.0) -> BLEDe
 
 @asynccontextmanager
 async def connect_bluetooth(
-    service: str, device: str, name: str | None, address: str | None, on_disconnect: Callable[[], None]
+    service: str, kind: str, name: str | None, address: str | None, on_disconnect: Callable[[], None]
 ) -> AsyncIterator[GattClient]:
-    """Connects to the device at `address`, or else the one `find` finds; `device` says what it is, for messages."""
+    """Connects to the device at `address`, or else the one `find` finds; `kind` says what it is, for messages."""
     target = address or await find(service, name)
     if target is None:
-        wanted = device if name is None else f"{device} named like '{name}'"
+        wanted = kind if name is None else f"{kind} named like '{name}'"
         raise DeviceNotFound(f"No {wanted} found. Is it awake and not paired to another app?")
     async with BleakClient(target, disconnected_callback=lambda _: on_disconnect()) as client:
         yield client

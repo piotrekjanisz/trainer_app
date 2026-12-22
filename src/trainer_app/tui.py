@@ -46,14 +46,14 @@ class DevicePane(Vertical):
 
 
 def _device_line(source: Source, status: Status) -> str:
-    device = DEVICES[source].label
+    label = DEVICES[source].label
     match status:
         case Looking():
-            return f"○ {device}  looking..."
+            return f"○ {label}  looking..."
         case Connected(name, address, details):
-            return f"● {device}  {name}  {address}  {details}".rstrip()
+            return f"● {label}  {name}  {address}  {details}".rstrip()
         case Retrying(reason):
-            return f"○ {device}  {reason} - retrying"
+            return f"○ {label}  {reason} - retrying"
 
 
 class Metric(Vertical):

@@ -52,15 +52,15 @@ def wanted_devices(argv: list[str] | None = None) -> dict[Source, Bluetooth | Si
 
 def connectors(wanted: dict[Source, Bluetooth | Simulated]) -> dict[Source, Connector]:
     demo = Demo()
-    connectors: dict[Source, Connector] = {}
+    chosen: dict[Source, Connector] = {}
     for source, device in wanted.items():
         description = DEVICES[source]
         match device:
             case Simulated():
-                connectors[source] = description.simulated(demo)
+                chosen[source] = description.simulated(demo)
             case Bluetooth(name, address):
-                connectors[source] = partial(connect_bluetooth, description.service, description.kind, name, address)
-    return connectors
+                chosen[source] = partial(connect_bluetooth, description.service, description.kind, name, address)
+    return chosen
 
 
 def main() -> None:
