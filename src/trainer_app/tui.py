@@ -202,9 +202,12 @@ class RideApp(App[None]):
 
     @on(SampleReceived)
     def _record(self, message: SampleReceived) -> None:
-        self._readings.record(message.source, message.sample, time.monotonic())
+        now = time.monotonic()
+        self._readings.record(message.source, message.sample, now)
         shown = self._show_metrics()
-        if message.source is Source.TRAINER and shown.power_w is not None:
+        meter_sending = self._readings.latest(Source.POWER_METER, now).power_w is not None
+        power_source = Source.POWER_METER if meter_sending else Source.TRAINER
+        if message.source is power_source and shown.power_w is not None:  # one point per sample of the power shown
             self._power.append(shown.power_w)
             self.query_one(Sparkline).data = list(self._power)
 

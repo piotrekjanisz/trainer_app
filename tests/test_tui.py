@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Digits, Label
+from textual.widgets import Digits, Label, Sparkline
 
 from trainer_app import ftms, readings, simulator, tui
 from trainer_app.bluetooth import GattClient
@@ -229,3 +229,20 @@ async def test_the_power_meter_drives_power_and_cadence_and_the_trainer_power_sh
         assert "--" not in (_digits(app, "power"), _digits(app, "cadence"))  # the trainer's
         assert _digits(app, "cadence") != "70"
         await pilot.press("q")  # stops the power meter before the screen goes
+
+
+async def test_the_power_graph_follows_the_power_meter_while_the_trainer_is_away(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    monkeypatch.setattr(tui, "RETRY_DELAY_S", 60.0)
+    trainer = Recorder()
+    power_meter = PowerMeterRecorder(power_w=231, cadence_rpm=70)
+    app = RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _digits(app, "power") == "231")
+        trainer.drop()
+        await _until(pilot, lambda: "○ Trainer" in _text(app, "DevicePane Label"))
+        power_meter.power_w = 245
+        await _until(pilot, lambda: list(app.query_one(Sparkline).data or [])[-1] == 245)
+        await pilot.press("q")
