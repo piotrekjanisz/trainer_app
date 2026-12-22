@@ -4,7 +4,7 @@ Date: 2026-12-21
 
 ## Status
 
-Accepted
+Accepted. The "display only" point is superseded by ADR 0002 (power match).
 
 ## Context
 
