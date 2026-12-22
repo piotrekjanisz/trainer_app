@@ -3,12 +3,13 @@
 - **UI**: the screen and its widgets (`tui.py`)
 - **Core**: what the rider can ask for, and which source each metric shows, independent of screen and Bluetooth
   (`modes.py`, `readings.py`)
-- **DeviceConnection**: what each device is, keeping each device connected, the FTMS and Heart Rate protocols, and
-  the links to real or simulated devices (`devices.py`, `link.py`, `bluetooth.py`, `trainer.py`, `strap.py`,
-  `ftms.py`, `hrs.py`, `simulator.py`, and `BleakClient` from the bleak library)
+- **DeviceConnection**: what each device is, keeping each device connected, the FTMS, Heart Rate and Cycling Power
+  protocols, and the links to real or simulated devices (`devices.py`, `link.py`, `bluetooth.py`, `trainer.py`,
+  `strap.py`, `power_meter.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
+  library)
 
 `Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
-notation. `stay_connected` and `strap.connect` are functions, drawn as classes. `devices.py` holds one `Device` for
+notation. `stay_connected`, `strap.connect` and `power_meter.connect` are functions, drawn as classes. `devices.py` holds one `Device` for
 the trainer (`TRAINER`) and one `Sensor` per sensor (`SENSORS`); `DEVICES` has them all, by `Source`.
 
 ```mermaid
@@ -42,11 +43,13 @@ classDiagram
         class Readings {
             +record(source, sample, at)
             +shown(at) Sample
+            +latest(source, at) Sample
         }
         class Source {
             <<enumeration>>
             TRAINER
             HEART_RATE_STRAP
+            POWER_METER
         }
         class Sample
     }
@@ -83,6 +86,13 @@ classDiagram
             <<function>>
             client, on_heart_rate → battery
         }
+        class power_meter_connect {
+            <<function>>
+            client, receive → battery
+        }
+        class Cadence {
+            +update(crank, at) rpm
+        }
         class Capabilities
         class PowerRange {
             +clamp(watts)
@@ -104,9 +114,11 @@ classDiagram
         class Demo {
             +trainer(on_disconnect)
             +strap(on_disconnect)
+            +power_meter(on_disconnect)
         }
         class SimulatedTrainer
         class SimulatedStrap
+        class SimulatedPowerMeter
         class IndoorBikeData
         class Command {
             <<union>>
@@ -126,6 +138,7 @@ classDiagram
     Device <|-- Sensor
     Device ..> Demo : simulated
     Sensor ..> strap_connect : heart-rate strap
+    Sensor ..> power_meter_connect : power meter
     Readings ..> Source
     Readings ..> Sample
     Mode <|-- Free
@@ -145,11 +158,15 @@ classDiagram
     Trainer ..> Command : sends
     Trainer ..> IndoorBikeData : parses
     strap_connect ..> GattClient
+    power_meter_connect ..> GattClient
+    power_meter_connect *-- Cadence
     Capabilities o-- "0..1" PowerRange
     Capabilities o-- "0..1" ResistanceRange
     GattClient <|.. BleakClient : real
     GattClient <|.. SimulatedTrainer : demo
     GattClient <|.. SimulatedStrap : demo
+    GattClient <|.. SimulatedPowerMeter : demo
     Demo ..> SimulatedTrainer
     Demo ..> SimulatedStrap
+    Demo ..> SimulatedPowerMeter
 ```
