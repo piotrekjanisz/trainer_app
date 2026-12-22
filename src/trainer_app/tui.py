@@ -113,6 +113,7 @@ class RideApp(App[None]):
     Metric Label, Metric Digits { width: 100%; text-align: center; }
     Metric Label { color: $text-muted; }
     #power Digits { color: $accent; }
+    #trainer-power { display: none; }
     #target { width: 100%; text-align: center; text-style: bold; }
     TargetInput { display: none; width: 30; margin: 0 1; }
     Sparkline { height: 1fr; min-height: 2; max-height: 10; margin: 1; }
@@ -143,6 +144,7 @@ class RideApp(App[None]):
         yield DevicePane()
         with Horizontal(id="metrics"):
             yield Metric("POWER W", "{:.0f}", id="power")
+            yield Metric("TRAINER W", "{:.0f}", id="trainer-power")
             yield Metric("CADENCE RPM", "{:.0f}", id="cadence")
             yield Metric("SPEED KM/H", "{:.1f}", id="speed")
             yield Metric("HEART RATE BPM", "{:.0f}", id="heart-rate")
@@ -200,15 +202,22 @@ class RideApp(App[None]):
 
     @on(SampleReceived)
     def _record(self, message: SampleReceived) -> None:
-        self._readings.record(message.source, message.sample, time.monotonic())
+        now = time.monotonic()
+        self._readings.record(message.source, message.sample, now)
         shown = self._show_metrics()
-        if message.source is Source.TRAINER and shown.power_w is not None:
+        meter_sending = self._readings.latest(Source.POWER_METER, now).power_w is not None
+        power_source = Source.POWER_METER if meter_sending else Source.TRAINER
+        if message.source is power_source and shown.power_w is not None:  # one point per sample of the power shown
             self._power.append(shown.power_w)
             self.query_one(Sparkline).data = list(self._power)
 
     def _show_metrics(self) -> Sample:
-        shown = self._readings.shown(time.monotonic())
+        now = time.monotonic()
+        shown = self._readings.shown(now)
         self.query_one("#power", Metric).show(shown.power_w)
+        trainer_power = self.query_one("#trainer-power", Metric)
+        trainer_power.display = self._readings.latest(Source.POWER_METER, now).power_w is not None
+        trainer_power.show(self._readings.latest(Source.TRAINER, now).power_w)
         self.query_one("#cadence", Metric).show(shown.cadence_rpm)
         self.query_one("#speed", Metric).show(shown.speed_kmh)
         self.query_one("#heart-rate", Metric).show(shown.heart_rate_bpm)

@@ -39,6 +39,14 @@ def wanted_devices(argv: list[str] | None = None) -> dict[Source, Bluetooth | Si
     )
     parser.add_argument("--hr-address", help="also use the heart-rate strap at this Bluetooth address")
     parser.add_argument(
+        "--power",
+        nargs="?",
+        const="",
+        metavar="NAME",
+        help="also use a power meter: the first one found, or the one whose name contains NAME",
+    )
+    parser.add_argument("--power-address", help="also use the power meter at this Bluetooth address")
+    parser.add_argument(
         "--demo", action="store_true", help="ride a simulated trainer, and simulated sensors, without Bluetooth"
     )
     args = parser.parse_args(argv)
@@ -47,6 +55,8 @@ def wanted_devices(argv: list[str] | None = None) -> dict[Source, Bluetooth | Si
     }
     if args.hr is not None or args.hr_address is not None:
         wanted[Source.HEART_RATE_STRAP] = Simulated() if args.demo else Bluetooth(args.hr or None, args.hr_address)
+    if args.power is not None or args.power_address is not None:
+        wanted[Source.POWER_METER] = Simulated() if args.demo else Bluetooth(args.power or None, args.power_address)
     return wanted
 
 

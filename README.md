@@ -18,10 +18,18 @@ uv run trainer_app --hr                # also use the first heart-rate strap fou
 uv run trainer_app --hr Polar          # or the one with this in its name
 uv run trainer_app --hr-address <MAC>  # or connect to it directly
 uv run trainer_app --demo --hr         # simulated trainer and strap
+uv run trainer_app --power             # also use the first power meter found
+uv run trainer_app --power Assioma     # or the one with this in its name
+uv run trainer_app --power-address <MAC>  # or connect to it directly
+uv run trainer_app --demo --hr --power # simulated trainer, strap and power meter
 ```
 
 A heart-rate strap's reading replaces the trainer's. If the strap sends nothing for 3 s, the app shows the trainer's
 heart rate again while it reconnects; the trainer keeps holding your target either way.
+
+A power meter works the same way for power and cadence: POWER shows its watts, with the trainer's own beside it as
+TRAINER W, and CADENCE comes from its crank data (or the trainer's, if it sends none). ERG still holds the trainer's
+watts, so the two may differ by a few percent.
 
 `uv tool install .` makes `trainer_app` available everywhere. WSL2 has no Bluetooth: there, install it with Windows
 Python instead, running `uv tool install <\\wsl.localhost path to this directory>` from PowerShell.

@@ -4,12 +4,12 @@ from contextlib import asynccontextmanager
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Digits, Label
+from textual.widgets import Digits, Label, Sparkline
 
 from trainer_app import ftms, readings, simulator, tui
 from trainer_app.bluetooth import GattClient
 from trainer_app.readings import Source
-from trainer_app.simulator import Demo, SimulatedStrap, SimulatedTrainer
+from trainer_app.simulator import Demo, SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
 from trainer_app.tui import RideApp
 
 
@@ -184,3 +184,65 @@ async def test_a_dropped_strap_falls_back_to_the_trainer_heart_rate_and_leaves_t
         assert app.query_one("#heart-rate Digits", Digits).value != "--"  # the trainer's
         assert "○ Heart rate  Connection lost - retrying" in _text(app, "DevicePane Label")
         assert (_text(app, "#target"), trainer.written, trainer.opened) == ("Target: ERG 200 W", [], 1)
+
+
+class PowerMeterRecorder:
+    """Connects to simulated power meters that send all the time, and can drop the current one."""
+
+    def __init__(self, power_w: int, cadence_rpm: float) -> None:
+        self.power_w = power_w
+        self.cadence_rpm = cadence_rpm
+        self.drop: Callable[[], None] = lambda: None
+
+    @asynccontextmanager
+    async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        self.drop = on_disconnect
+        power_meter = SimulatedPowerMeter(power=lambda: self.power_w, cadence_rpm=self.cadence_rpm)
+        sending = asyncio.create_task(power_meter.ride())
+        try:
+            yield power_meter
+        finally:
+            sending.cancel()
+
+
+def _digits(app: RideApp, metric: str) -> str:
+    return app.query_one(f"#{metric} Digits", Digits).value
+
+
+async def test_the_power_meter_drives_power_and_cadence_and_the_trainer_power_shows_beside_it_until_it_drops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    monkeypatch.setattr(readings, "STALE_AFTER_S", 0.2)
+    monkeypatch.setattr(tui, "RETRY_DELAY_S", 1.0)
+    power_meter = PowerMeterRecorder(power_w=231, cadence_rpm=70)
+    app = RideApp({Source.TRAINER: Recorder().connect, Source.POWER_METER: power_meter.connect})
+    async with app.run_test() as pilot:
+        assert not app.query_one("#trainer-power").display
+        await _until(pilot, lambda: (_digits(app, "power"), _digits(app, "cadence")) == ("231", "70"))
+        await _until(pilot, lambda: _digits(app, "trainer-power") != "--")
+        assert app.query_one("#trainer-power").display
+        assert "● Power  Simulated power meter  00:00:00:00:00:02  battery 70%" in _text(app, "DevicePane Label")
+        power_meter.drop()
+        await _until(pilot, lambda: _digits(app, "power") != "231")
+        await _until(pilot, lambda: not app.query_one("#trainer-power").display)
+        assert "--" not in (_digits(app, "power"), _digits(app, "cadence"))  # the trainer's
+        assert _digits(app, "cadence") != "70"
+        await pilot.press("q")  # stops the power meter before the screen goes
+
+
+async def test_the_power_graph_follows_the_power_meter_while_the_trainer_is_away(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    monkeypatch.setattr(tui, "RETRY_DELAY_S", 60.0)
+    trainer = Recorder()
+    power_meter = PowerMeterRecorder(power_w=231, cadence_rpm=70)
+    app = RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _digits(app, "power") == "231")
+        trainer.drop()
+        await _until(pilot, lambda: "○ Trainer" in _text(app, "DevicePane Label"))
+        power_meter.power_w = 245
+        await _until(pilot, lambda: list(app.query_one(Sparkline).data or [])[-1] == 245)
+        await pilot.press("q")
