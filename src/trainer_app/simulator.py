@@ -104,16 +104,6 @@ class SimulatedStrap:
         self._callbacks[hrs.HEART_RATE_MEASUREMENT](cast(BleakGATTCharacteristic, None), bytearray(data))
 
 
-@asynccontextmanager
-async def connect_simulated(on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
-    trainer = SimulatedTrainer()
-    riding = asyncio.create_task(trainer.ride())
-    try:
-        yield trainer
-    finally:
-        riding.cancel()
-
-
 class Demo:
     """Simulated devices sharing one pretend rider, whose heart rate follows the trainer's power."""
 

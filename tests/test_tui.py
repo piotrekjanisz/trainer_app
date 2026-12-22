@@ -8,13 +8,13 @@ from textual.widgets import Digits, Label
 
 from trainer_app import ftms, readings, simulator, tui
 from trainer_app.readings import Source
-from trainer_app.simulator import SimulatedStrap, SimulatedTrainer, connect_simulated
+from trainer_app.simulator import Demo, SimulatedStrap, SimulatedTrainer
 from trainer_app.trainer import GattClient
 from trainer_app.tui import RideApp
 
 
 class Recorder:
-    """Connects to simulated trainers, recording control writes and how connections end."""
+    """Connects to simulated trainers that send data, recording control writes and how connections end."""
 
     def __init__(self, rejected: ftms.OpCode | None = None) -> None:
         self.rejected = rejected
@@ -37,9 +37,12 @@ class Recorder:
 
         self.opened += 1
         self.drop = on_disconnect
+        trainer = __Trainer()
+        riding = asyncio.create_task(trainer.ride())
         try:
-            yield __Trainer()
+            yield trainer
         finally:
+            riding.cancel()
             self.closed += 1
 
 
@@ -136,7 +139,7 @@ async def test_quit_disconnects() -> None:
 
 async def test_shows_live_data(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.01)
-    app = RideApp({Source.TRAINER: connect_simulated})
+    app = RideApp({Source.TRAINER: Demo().trainer})
     async with app.run_test() as pilot:
         await _until(pilot, lambda: app.query_one("#power Digits", Digits).value != "--")
         assert app.query_one("#heart-rate Digits", Digits).value != "--"
@@ -161,18 +164,23 @@ class StrapRecorder:
             sending.cancel()
 
 
-async def test_shows_the_strap_heart_rate_then_the_trainer_one_once_the_strap_drops(
+async def test_a_dropped_strap_falls_back_to_the_trainer_heart_rate_and_leaves_the_target_alone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.01)
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
     monkeypatch.setattr(readings, "STALE_AFTER_S", 0.2)
     monkeypatch.setattr(tui, "RETRY_DELAY_S", 1.0)
+    trainer = Recorder()
     strap = StrapRecorder(heart_rate=151)
-    app = RideApp({Source.TRAINER: connect_simulated, Source.HEART_RATE_STRAP: strap.connect})
+    app = RideApp({Source.TRAINER: trainer.connect, Source.HEART_RATE_STRAP: strap.connect})
     async with app.run_test() as pilot:
+        await pilot.press("e", *"200", "enter")
+        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
         await _until(pilot, lambda: app.query_one("#heart-rate Digits", Digits).value == "151")
         assert "● Heart rate  Simulated strap  00:00:00:00:00:01  battery 85%" in _text(app, "DevicePane Label")
+        trainer.written.clear()
         strap.drop()
         await _until(pilot, lambda: app.query_one("#heart-rate Digits", Digits).value != "151")
         assert app.query_one("#heart-rate Digits", Digits).value != "--"  # the trainer's
         assert "○ Heart rate  Connection lost - retrying" in _text(app, "DevicePane Label")
+        assert (_text(app, "#target"), trainer.written, trainer.opened) == ("Target: ERG 200 W", [], 1)

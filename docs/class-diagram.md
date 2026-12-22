@@ -1,11 +1,14 @@
 # Class diagram
 
 - **UI**: the screen and its widgets (`tui.py`)
-- **Core**: what the rider can ask for, independent of screen and Bluetooth (`modes.py`)
-- **DeviceConnection**: the FTMS protocol and the links to real or simulated trainers (`trainer.py`, `ftms.py`,
-  `simulator.py`, and `BleakClient` from the bleak library)
+- **Core**: what the rider can ask for, and which source each metric shows, independent of screen and Bluetooth
+  (`modes.py`, `readings.py`)
+- **DeviceConnection**: keeping each device connected, the FTMS and Heart Rate protocols, and the links to real or
+  simulated devices (`link.py`, `trainer.py`, `strap.py`, `ftms.py`, `hrs.py`, `simulator.py`, and `BleakClient` from
+  the bleak library)
 
-`Mode` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union notation.
+`Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
+notation. `stay_connected` and `strap.connect` are functions, drawn as classes.
 
 ```mermaid
 classDiagram
@@ -13,18 +16,12 @@ classDiagram
         class RideApp {
             -Mode wanted
             -Mode confirmed
-            -stay_connected()
-            -ride()
+            -use_trainer(client, describe)
+            -use_strap(client, describe)
             -apply(trainer, mode)
         }
         class DevicePane {
-            +show(devices)
-            +show_none(reason)
-        }
-        class ConnectedDevice {
-            +name
-            +address
-            +details
+            +show(statuses)
         }
         class Metric {
             +show(value)
@@ -41,14 +38,37 @@ classDiagram
         class Free
         class Erg
         class Resistance
+        class Readings {
+            +record(source, sample, at)
+            +shown(at) Sample
+        }
+        class Source {
+            <<enumeration>>
+            TRAINER
+            HEART_RATE_STRAP
+        }
+        class Sample
     }
     namespace DeviceConnection {
+        class stay_connected {
+            <<function>>
+            connector, session, report
+        }
+        class Status {
+            <<union>>
+        }
+        class Looking
+        class Connected
+        class Retrying
         class Trainer {
             +Capabilities capabilities
-            +find(name)$
             +connect(client, on_data)$
             +set_power(range, watts)
             +set_resistance(range, percent)
+        }
+        class strap_connect {
+            <<function>>
+            client, on_heart_rate → battery
         }
         class Capabilities
         class PowerRange {
@@ -68,39 +88,47 @@ classDiagram
             +start_notify()
         }
         class BleakClient
+        class Demo {
+            +trainer(on_disconnect)
+            +strap(on_disconnect)
+        }
         class SimulatedTrainer
+        class SimulatedStrap
         class IndoorBikeData
-        class ControlResponse
         class Command {
             <<union>>
         }
-        class RequestControl
-        class StartOrResume
-        class SetTargetPower
-        class SetTargetResistance
     }
 
     RideApp *-- DevicePane
     RideApp *-- Metric
     RideApp *-- TargetInput
+    RideApp *-- Readings
     RideApp --> Mode : wanted, confirmed
+    RideApp ..> stay_connected : one per device
     RideApp ..> Trainer : creates per connection
-    RideApp ..> IndoorBikeData : displays
-    DevicePane ..> ConnectedDevice
+    RideApp ..> strap_connect : per connection
+    DevicePane ..> Status
+    Readings ..> Source
+    Readings ..> Sample
     Mode <|-- Free
     Mode <|-- Erg
     Mode <|-- Resistance
+    Status <|-- Looking
+    Status <|-- Connected
+    Status <|-- Retrying
+    stay_connected ..> Status : reports
+    stay_connected ..> GattClient : opens
     Trainer --> GattClient
     Trainer *-- Capabilities
     Trainer ..> Command : sends
-    Trainer ..> ControlResponse : receives
     Trainer ..> IndoorBikeData : parses
+    strap_connect ..> GattClient
     Capabilities o-- "0..1" PowerRange
     Capabilities o-- "0..1" ResistanceRange
     GattClient <|.. BleakClient : real
     GattClient <|.. SimulatedTrainer : demo
-    Command <|-- RequestControl
-    Command <|-- StartOrResume
-    Command <|-- SetTargetPower
-    Command <|-- SetTargetResistance
+    GattClient <|.. SimulatedStrap : demo
+    Demo ..> SimulatedTrainer
+    Demo ..> SimulatedStrap
 ```
