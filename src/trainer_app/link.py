@@ -7,7 +7,7 @@ from typing import Never
 
 from bleak.exc import BleakError
 
-from trainer_app.trainer import Connector, GattClient, TrainerError
+from trainer_app.bluetooth import Connector, DeviceError, GattClient
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,6 @@ async def _use_once(connector: Connector, session: Session, report: Callable[[St
                 await asyncio.gather(using, watching, return_exceptions=True)
             if not using.cancelled():
                 using.result()  # raises what ended the session
-    except (BleakError, TrainerError, OSError) as error:  # TimeoutError is an OSError
+    except (BleakError, DeviceError, OSError) as error:  # TimeoutError is an OSError
         return str(error) or type(error).__name__
     return "Connection lost"

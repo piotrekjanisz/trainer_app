@@ -14,17 +14,17 @@ from textual.message import Message
 from textual.widgets import Digits, Footer, Input, Label, Sparkline
 from textual.worker import Worker, WorkerCancelled
 
-from trainer_app import ftms, strap
-from trainer_app.link import Connected, Looking, Retrying, Status, stay_connected
+from trainer_app import ftms
+from trainer_app.bluetooth import Connector, GattClient
+from trainer_app.devices import DEVICES, SENSORS, Sensor
+from trainer_app.link import Connected, Looking, Retrying, Session, Status, stay_connected
 from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
 from trainer_app.readings import Readings, Sample, Source
-from trainer_app.trainer import Connector, GattClient, Trainer
+from trainer_app.trainer import Trainer
 
 RETRY_DELAY_S = 3.0
 REDRAW_PERIOD_S = 1.0  # so a reading that goes stale is replaced even when nothing new arrives
 POWER_HISTORY_SAMPLES = 240
-
-_DEVICE_NAMES = {Source.TRAINER: "Trainer", Source.HEART_RATE_STRAP: "Heart rate"}
 
 
 class SampleReceived(Message):
@@ -46,14 +46,14 @@ class DevicePane(Vertical):
 
 
 def _device_line(source: Source, status: Status) -> str:
-    device = _DEVICE_NAMES[source]
+    label = DEVICES[source].label
     match status:
         case Looking():
-            return f"○ {device}  looking..."
+            return f"○ {label}  looking..."
         case Connected(name, address, details):
-            return f"● {device}  {name}  {address}  {details}".rstrip()
+            return f"● {label}  {name}  {address}  {details}".rstrip()
         case Retrying(reason):
-            return f"○ {device}  {reason} - retrying"
+            return f"○ {label}  {reason} - retrying"
 
 
 class Metric(Vertical):
@@ -155,15 +155,15 @@ class RideApp(App[None]):
         self._show_target()
         self.query_one(DevicePane).show(self._statuses)
         self.set_interval(REDRAW_PERIOD_S, self._show_metrics)
-        sessions = {Source.TRAINER: self._use_trainer, Source.HEART_RATE_STRAP: self._use_strap}
         for source, connector in self._connectors.items():
+            session = self._use_trainer if source is Source.TRAINER else self._use_sensor(source, SENSORS[source])
 
             def __report(status: Status, source: Source = source) -> None:
                 self._statuses[source] = status
                 self.query_one(DevicePane).show(self._statuses)
 
             self._connections.append(
-                self.run_worker(stay_connected(connector, sessions[source], __report, retry_delay_s=RETRY_DELAY_S))
+                self.run_worker(stay_connected(connector, session, __report, retry_delay_s=RETRY_DELAY_S))
             )
 
     async def action_quit(self) -> None:
@@ -253,11 +253,13 @@ class RideApp(App[None]):
             self._confirmed = Free()
             self._show_target()
 
-    async def _use_strap(self, client: GattClient, describe_device: Callable[[str], None]) -> None:
-        receive = self._receive(Source.HEART_RATE_STRAP)
-        battery = await strap.connect(client, lambda heart_rate: receive(Sample(heart_rate_bpm=heart_rate)))
-        describe_device("" if battery is None else f"battery {battery}%")
-        await asyncio.Event().wait()
+    def _use_sensor(self, source: Source, sensor: Sensor) -> Session:
+        async def __use(client: GattClient, describe_device: Callable[[str], None]) -> None:
+            battery = await sensor.read(client, self._receive(source))
+            describe_device("" if battery is None else f"battery {battery}%")
+            await asyncio.Event().wait()
+
+        return __use
 
     async def _apply(self, trainer: Trainer, mode: Mode) -> None:
         try:

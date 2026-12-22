@@ -7,9 +7,9 @@ from textual.pilot import Pilot
 from textual.widgets import Digits, Label
 
 from trainer_app import ftms, readings, simulator, tui
+from trainer_app.bluetooth import GattClient
 from trainer_app.readings import Source
 from trainer_app.simulator import Demo, SimulatedStrap, SimulatedTrainer
-from trainer_app.trainer import GattClient
 from trainer_app.tui import RideApp
 
 

@@ -3,12 +3,13 @@
 - **UI**: the screen and its widgets (`tui.py`)
 - **Core**: what the rider can ask for, and which source each metric shows, independent of screen and Bluetooth
   (`modes.py`, `readings.py`)
-- **DeviceConnection**: keeping each device connected, the FTMS and Heart Rate protocols, and the links to real or
-  simulated devices (`link.py`, `trainer.py`, `strap.py`, `ftms.py`, `hrs.py`, `simulator.py`, and `BleakClient` from
-  the bleak library)
+- **DeviceConnection**: what each device is, keeping each device connected, the FTMS and Heart Rate protocols, and
+  the links to real or simulated devices (`devices.py`, `link.py`, `bluetooth.py`, `trainer.py`, `strap.py`,
+  `ftms.py`, `hrs.py`, `simulator.py`, and `BleakClient` from the bleak library)
 
 `Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
-notation. `stay_connected` and `strap.connect` are functions, drawn as classes.
+notation. `stay_connected` and `strap.connect` are functions, drawn as classes. `devices.py` holds one `Device` for
+the trainer (`TRAINER`) and one `Sensor` per sensor (`SENSORS`); `DEVICES` has them all, by `Source`.
 
 ```mermaid
 classDiagram
@@ -17,7 +18,7 @@ classDiagram
             -Mode wanted
             -Mode confirmed
             -use_trainer(client, describe)
-            -use_strap(client, describe)
+            -use_sensor(source, sensor) Session
             -apply(trainer, mode)
         }
         class DevicePane {
@@ -50,6 +51,15 @@ classDiagram
         class Sample
     }
     namespace DeviceConnection {
+        class Device {
+            +label
+            +kind
+            +service
+            +simulated(demo) Connector
+        }
+        class Sensor {
+            +read(client, receive) battery
+        }
         class stay_connected {
             <<function>>
             connector, session, report
@@ -60,6 +70,9 @@ classDiagram
         class Looking
         class Connected
         class Retrying
+        class DeviceError
+        class DeviceNotFound
+        class TrainerError
         class Trainer {
             +Capabilities capabilities
             +connect(client, on_data)$
@@ -107,8 +120,12 @@ classDiagram
     RideApp --> Mode : wanted, confirmed
     RideApp ..> stay_connected : one per device
     RideApp ..> Trainer : creates per connection
-    RideApp ..> strap_connect : per connection
+    RideApp ..> Sensor : reads per connection
     DevicePane ..> Status
+    DevicePane ..> Device : label
+    Device <|-- Sensor
+    Device ..> Demo : simulated
+    Sensor ..> strap_connect : heart-rate strap
     Readings ..> Source
     Readings ..> Sample
     Mode <|-- Free
@@ -119,6 +136,10 @@ classDiagram
     Status <|-- Retrying
     stay_connected ..> Status : reports
     stay_connected ..> GattClient : opens
+    stay_connected ..> DeviceError : retries
+    DeviceError <|-- DeviceNotFound
+    DeviceError <|-- TrainerError
+    Trainer ..> TrainerError : raises
     Trainer --> GattClient
     Trainer *-- Capabilities
     Trainer ..> Command : sends

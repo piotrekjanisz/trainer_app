@@ -1,5 +1,6 @@
 """Which source each metric shows: the preferred one while it is sending, otherwise its fallback."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
@@ -21,15 +22,6 @@ class Sample:
     heart_rate_bpm: float | None = None
 
 
-# For each field, the sources to take it from, preferred first.
-_PREFERENCE: dict[str, tuple[Source, ...]] = {
-    "power_w": (Source.TRAINER,),
-    "cadence_rpm": (Source.TRAINER,),
-    "speed_kmh": (Source.TRAINER,),
-    "heart_rate_bpm": (Source.HEART_RATE_STRAP, Source.TRAINER),
-}
-
-
 class Readings:
     def __init__(self) -> None:
         self._latest: dict[Source, tuple[Sample, float]] = {}
@@ -41,13 +33,19 @@ class Readings:
         self._latest[source] = (sample, at)
 
     def shown(self, at: float) -> Sample:
+        """Each field from the first of its sources, preferred first, that sent it recently."""
         fresh = {source: sample for source, (sample, sent) in self._latest.items() if at - sent <= STALE_AFTER_S}
-        return Sample(**{field: _first(fresh, field, sources) for field, sources in _PREFERENCE.items()})
 
+        def __first(field: Callable[[Sample], float | None], *sources: Source) -> float | None:
+            for source in sources:
+                value = field(fresh.get(source, Sample()))
+                if value is not None:
+                    return value
+            return None
 
-def _first(samples: dict[Source, Sample], field: str, sources: tuple[Source, ...]) -> float | None:
-    for source in sources:
-        value: float | None = getattr(samples.get(source, Sample()), field)
-        if value is not None:
-            return value
-    return None
+        return Sample(
+            power_w=__first(lambda sample: sample.power_w, Source.TRAINER),
+            cadence_rpm=__first(lambda sample: sample.cadence_rpm, Source.TRAINER),
+            speed_kmh=__first(lambda sample: sample.speed_kmh, Source.TRAINER),
+            heart_rate_bpm=__first(lambda sample: sample.heart_rate_bpm, Source.HEART_RATE_STRAP, Source.TRAINER),
+        )

@@ -3,8 +3,8 @@ from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
+from trainer_app.bluetooth import DeviceNotFound, GattClient
 from trainer_app.link import Connected, Looking, Retrying, Status, stay_connected
-from trainer_app.trainer import GattClient, TrainerError
 
 
 class Device:
@@ -82,7 +82,7 @@ async def test_a_device_that_cannot_be_used_is_retried_with_the_reason() -> None
 
     @asynccontextmanager
     async def __not_found(on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
-        raise TrainerError("No heart-rate strap found")
+        raise DeviceNotFound("No heart-rate strap found")
         yield  # pragma: no cover
 
     task = await _running(

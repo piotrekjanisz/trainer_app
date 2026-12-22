@@ -4,10 +4,10 @@ import argparse
 from dataclasses import dataclass
 from functools import partial
 
-from trainer_app import ftms, hrs
+from trainer_app.bluetooth import Connector, connect_bluetooth
+from trainer_app.devices import DEVICES
 from trainer_app.readings import Source
 from trainer_app.simulator import Demo
-from trainer_app.trainer import Connector, connect_bluetooth
 from trainer_app.tui import RideApp
 
 
@@ -50,27 +50,21 @@ def wanted_devices(argv: list[str] | None = None) -> dict[Source, Bluetooth | Si
     return wanted
 
 
-_BLUETOOTH = {
-    Source.TRAINER: (ftms.FTMS_SERVICE, "FTMS trainer"),
-    Source.HEART_RATE_STRAP: (hrs.HEART_RATE_SERVICE, "heart-rate strap"),
-}
-
-
-def _connectors(wanted: dict[Source, Bluetooth | Simulated]) -> dict[Source, Connector]:
+def connectors(wanted: dict[Source, Bluetooth | Simulated]) -> dict[Source, Connector]:
     demo = Demo()
-    simulated: dict[Source, Connector] = {Source.TRAINER: demo.trainer, Source.HEART_RATE_STRAP: demo.strap}
-    connectors: dict[Source, Connector] = {}
+    chosen: dict[Source, Connector] = {}
     for source, device in wanted.items():
+        description = DEVICES[source]
         match device:
             case Simulated():
-                connectors[source] = simulated[source]
+                chosen[source] = description.simulated(demo)
             case Bluetooth(name, address):
-                connectors[source] = partial(connect_bluetooth, *_BLUETOOTH[source], name, address)
-    return connectors
+                chosen[source] = partial(connect_bluetooth, description.service, description.kind, name, address)
+    return chosen
 
 
 def main() -> None:
-    RideApp(_connectors(wanted_devices())).run()
+    RideApp(connectors(wanted_devices())).run()
 
 
 if __name__ == "__main__":
