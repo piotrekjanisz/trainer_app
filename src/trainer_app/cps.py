@@ -6,9 +6,10 @@ from dataclasses import dataclass
 CYCLING_POWER_SERVICE = "00001818-0000-1000-8000-00805f9b34fb"
 CYCLING_POWER_MEASUREMENT = "00002a63-0000-1000-8000-00805f9b34fb"
 
-# Optional fields before the crank revolution data, as (flag bit, size in bytes).
-_FIELDS_BEFORE_CRANK = [(0, 1), (2, 2), (4, 6)]  # pedal power balance, accumulated torque, wheel revolution data
-_CRANK_DATA = 5
+# Flags of the optional fields before the crank revolution data, with their sizes in bytes:
+# pedal power balance, accumulated torque, wheel revolution data.
+_FIELDS_BEFORE_CRANK = [(1 << 0, 1), (1 << 2, 2), (1 << 4, 6)]
+CRANK_REVOLUTION_DATA_PRESENT = 1 << 5
 STOPPED_AFTER_S = 3.0  # without a new crank revolution, the rider has stopped pedalling
 
 
@@ -29,9 +30,9 @@ class Measurement:
 def parse_measurement(data: bytes) -> Measurement:
     """Instantaneous power, and crank revolution data if present. Balance, torque and the rest are ignored."""
     flags, power = struct.unpack_from("<Hh", data)
-    if not flags & 1 << _CRANK_DATA:
+    if not flags & CRANK_REVOLUTION_DATA_PRESENT:
         return Measurement(power)
-    offset = 4 + sum(size for bit, size in _FIELDS_BEFORE_CRANK if flags & 1 << bit)
+    offset = 4 + sum(size for flag, size in _FIELDS_BEFORE_CRANK if flags & flag)
     revolutions, time_1024 = struct.unpack_from("<HH", data, offset)
     return Measurement(power, Crank(revolutions, time_1024))
 

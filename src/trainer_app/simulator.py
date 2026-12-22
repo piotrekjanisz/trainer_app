@@ -10,8 +10,8 @@ from typing import cast
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
-from trainer_app import cps, ftms, hrs, strap
-from trainer_app.bluetooth import GattClient, NotifyCallback
+from trainer_app import cps, ftms, hrs
+from trainer_app.bluetooth import BATTERY_LEVEL, GattClient, NotifyCallback
 
 DATA_PERIOD_S = 0.5
 MAX_RESISTANCE_TENTHS = 200
@@ -82,7 +82,7 @@ class SimulatedStrap:
         self._callbacks: dict[str, NotifyCallback] = {}
 
     async def read_gatt_char(self, char_specifier: str) -> bytearray:
-        if char_specifier != strap.BATTERY_LEVEL or self._battery_percent is None:
+        if char_specifier != BATTERY_LEVEL or self._battery_percent is None:
             raise BleakError(f"Characteristic {char_specifier} was not found")
         return bytearray([self._battery_percent])
 
@@ -119,7 +119,7 @@ class SimulatedPowerMeter:
         self._revolutions = 0.0
 
     async def read_gatt_char(self, char_specifier: str) -> bytearray:
-        if char_specifier != strap.BATTERY_LEVEL or self._battery_percent is None:
+        if char_specifier != BATTERY_LEVEL or self._battery_percent is None:
             raise BleakError(f"Characteristic {char_specifier} was not found")
         return bytearray([self._battery_percent])
 
@@ -141,7 +141,13 @@ class SimulatedPowerMeter:
         self._revolutions += self._cadence_rpm / 60 * elapsed_s
         whole = int(self._revolutions)
         last_revolution_s = self._elapsed_s - (self._revolutions - whole) * 60 / self._cadence_rpm
-        data = struct.pack("<HhHH", 1 << 5, self._power(), whole % 65536, round(last_revolution_s * 1024) % 65536)
+        data = struct.pack(
+            "<HhHH",
+            cps.CRANK_REVOLUTION_DATA_PRESENT,
+            self._power(),
+            whole % 65536,
+            round(last_revolution_s * 1024) % 65536,
+        )
         self._callbacks[cps.CYCLING_POWER_MEASUREMENT](cast(BleakGATTCharacteristic, None), bytearray(data))
 
 

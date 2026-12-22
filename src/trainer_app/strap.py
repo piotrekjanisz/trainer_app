@@ -6,9 +6,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
 from trainer_app import hrs
-from trainer_app.bluetooth import GattClient
-
-BATTERY_LEVEL = "00002a19-0000-1000-8000-00805f9b34fb"
+from trainer_app.bluetooth import BATTERY_LEVEL, GattClient
 
 
 async def connect(client: GattClient, on_heart_rate: Callable[[int | None], None]) -> int | None:

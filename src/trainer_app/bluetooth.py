@@ -9,6 +9,8 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 
+BATTERY_LEVEL = "00002a19-0000-1000-8000-00805f9b34fb"  # the Battery Service's, which sensors may offer
+
 NotifyCallback = Callable[[BleakGATTCharacteristic, bytearray], None]
 
 

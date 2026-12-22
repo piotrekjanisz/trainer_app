@@ -7,9 +7,8 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
 from trainer_app import cps
-from trainer_app.bluetooth import GattClient
+from trainer_app.bluetooth import BATTERY_LEVEL, GattClient
 from trainer_app.readings import Sample
-from trainer_app.strap import BATTERY_LEVEL
 
 
 async def connect(client: GattClient, receive: Callable[[Sample], None]) -> int | None:
