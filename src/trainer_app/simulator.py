@@ -11,7 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
 from trainer_app import ftms, hrs, strap
-from trainer_app.trainer import GattClient, NotifyCallback
+from trainer_app.bluetooth import GattClient, NotifyCallback
 
 DATA_PERIOD_S = 0.5
 MAX_RESISTANCE_TENTHS = 200

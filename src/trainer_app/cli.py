@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from functools import partial
 
 from trainer_app import ftms, hrs
+from trainer_app.bluetooth import Connector, connect_bluetooth
 from trainer_app.readings import Source
 from trainer_app.simulator import Demo
-from trainer_app.trainer import Connector, connect_bluetooth
 from trainer_app.tui import RideApp
 
 

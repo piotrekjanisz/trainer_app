@@ -15,10 +15,11 @@ from textual.widgets import Digits, Footer, Input, Label, Sparkline
 from textual.worker import Worker, WorkerCancelled
 
 from trainer_app import ftms, strap
+from trainer_app.bluetooth import Connector, GattClient
 from trainer_app.link import Connected, Looking, Retrying, Status, stay_connected
 from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
 from trainer_app.readings import Readings, Sample, Source
-from trainer_app.trainer import Connector, GattClient, Trainer
+from trainer_app.trainer import Trainer
 
 RETRY_DELAY_S = 3.0
 REDRAW_PERIOD_S = 1.0  # so a reading that goes stale is replaced even when nothing new arrives
