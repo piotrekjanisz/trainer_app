@@ -66,7 +66,8 @@ uv run pytest && uv run mypy src tests && uv run ruff check src tests
 `trainer.py` and `strap.py` use a connected trainer or strap, `link.py` keeps each device connected, `devices.py`
 describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to read it),
 `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
-trainer's and the power meter's power (pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,
+trainer's and the power meter's power (pure, tested), `workout.py` is the workout model and where the rider is in it at
+any time, `intervals_text.py` reads intervals.icu's workout text into it (both pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,
 and `simulator.py` holds the pretend devices behind `--demo`.
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".
