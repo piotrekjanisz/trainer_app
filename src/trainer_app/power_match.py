@@ -38,14 +38,23 @@ class Correction:
     level: Level
 
 
+@dataclass(frozen=True)
+class _Moment:
+    """One usable moment of riding, as both sources saw it."""
+
+    at: float
+    power_meter_w: float
+    trainer_w: float
+
+
 class PowerMatch:
     def __init__(self) -> None:
         self.on = True
+        self._window: deque[_Moment] = deque()
         self._window_ratio: float | None = None  # power meter W / trainer W over the window, once there is enough
-        self._learned: float | None = None  # the last window ratio inside the limit
-        self._applied = 1.0  # the ratio the trainer's target is corrected by
+        self._learned_ratio: float | None = None  # the last window ratio inside the limit
+        self._applied_ratio = 1.0  # the correction ratio the trainer's target is divided by
         self._updated_at: float | None = None
-        self._window: deque[tuple[float, float, float]] = deque()  # (at, power meter W, trainer W)
         self._usable_s = 0.0
         self._last_usable_at: float | None = None
         self._meter_sending = False
@@ -57,27 +66,27 @@ class PowerMatch:
         self._meter_sending = power_meter.power_w is not None
         if not isinstance(mode, Erg) or trainer.power_w is None:
             self._settling_since = at  # back in ERG, or back at all, the trainer settles on its target again
-        if not self._usable(at, mode, trainer, power_meter):
+        moment = self._usable(at, mode, trainer, power_meter)
+        if moment is None:
             self._last_usable_at = None
             return
-        assert trainer.power_w is not None and power_meter.power_w is not None
         if self._last_usable_at is not None:
             self._usable_s += at - self._last_usable_at
         self._last_usable_at = at
-        self._window.append((at, power_meter.power_w, trainer.power_w))
-        while self._window[0][0] <= at - WINDOW_S:
+        self._window.append(moment)
+        while self._window[0].at <= at - WINDOW_S:
             self._window.popleft()
-        trainer_sum = sum(trainer_w for _, _, trainer_w in self._window)
+        trainer_sum = sum(moment.trainer_w for moment in self._window)
         if self._usable_s >= FIRST_ESTIMATE_AFTER_S and trainer_sum > 0:
-            self._window_ratio = sum(meter_w for _, meter_w, _ in self._window) / trainer_sum
+            self._window_ratio = sum(moment.power_meter_w for moment in self._window) / trainer_sum
             if not self._beyond_limit():
-                self._learned = self._window_ratio
+                self._learned_ratio = self._window_ratio
 
     def target(self, wanted: Erg, at: float) -> int:
         """The watts to send the trainer."""
         if self.on:
             self._update(wanted, at)
-            target = round(wanted.watts / self._applied)
+            target = _trainer_w(wanted, self._applied_ratio)
         else:
             target = wanted.watts
         if target != self._target:
@@ -87,16 +96,16 @@ class PowerMatch:
 
     def wanted_for(self, trainer_w: int) -> int:
         """The wanted watts a trainer target stands for: the other way round from `target`."""
-        return round(trainer_w * self._applied) if self.on else trainer_w
+        return round(trainer_w * self._applied_ratio) if self.on else trainer_w
 
     @property
     def matched(self) -> bool:
         """Whether the trainer is following the power meter right now."""
-        return self.on and self._meter_sending and self._learned is not None and not self._beyond_limit()
+        return self.on and self._meter_sending and self._learned_ratio is not None and not self._beyond_limit()
 
     def reading(self) -> Learning | Correction | None:
-        """What the MATCH metric shows; None while switched off."""
-        if not self.on:
+        """What the MATCH metric shows; None while switched off or while the power meter is away."""
+        if not self.on or not self._meter_sending:
             return None
         if self._window_ratio is None:
             return Learning()
@@ -111,33 +120,41 @@ class PowerMatch:
 
     def _update(self, wanted: Erg, at: float) -> None:
         """Moves the applied ratio toward the learned one: all at once at first, then in small, rare steps."""
-        if self._learned is None or self._beyond_limit() or not self._meter_sending:
+        if self._learned_ratio is None or self._beyond_limit() or not self._meter_sending:
             return
         if self._updated_at is None:
-            self._applied, self._updated_at = self._learned, at
+            self._applied_ratio, self._updated_at = self._learned_ratio, at
             return
-        current = round(wanted.watts / self._applied)
-        ideal = round(wanted.watts / self._learned)
+        current = _trainer_w(wanted, self._applied_ratio)
+        ideal = _trainer_w(wanted, self._learned_ratio)
         if at - self._updated_at < UPDATE_EVERY_S or abs(ideal - current) < MIN_CHANGE_W:
             return
         step = max(1, int(current * MAX_STEP))
-        self._applied = wanted.watts / (current + max(-step, min(step, ideal - current)))
+        self._applied_ratio = wanted.watts / (current + max(-step, min(step, ideal - current)))
         self._updated_at = at
 
     def _beyond_limit(self) -> bool:
         return self._window_ratio is not None and abs(_drift(self._window_ratio)) > MAX_DRIFT
 
-    def _usable(self, at: float, mode: Mode, trainer: Sample, power_meter: Sample) -> bool:
+    def _usable(self, at: float, mode: Mode, trainer: Sample, power_meter: Sample) -> _Moment | None:
+        """This moment of riding, if it can teach the ratio anything."""
         cadence_rpm = power_meter.cadence_rpm if power_meter.cadence_rpm is not None else trainer.cadence_rpm
-        return (
-            isinstance(mode, Erg)
-            and trainer.power_w is not None
-            and power_meter.power_w is not None
-            and cadence_rpm is not None
-            and cadence_rpm >= MIN_CADENCE_RPM
-            and self._target is not None
-            and at - self._settling_since >= SETTLE_S
-        )
+        if (
+            not isinstance(mode, Erg)
+            or trainer.power_w is None
+            or power_meter.power_w is None
+            or cadence_rpm is None
+            or cadence_rpm < MIN_CADENCE_RPM
+            or self._target is None
+            or at - self._settling_since < SETTLE_S
+        ):
+            return None
+        return _Moment(at, power_meter.power_w, trainer.power_w)
+
+
+def _trainer_w(wanted: Erg, ratio: float) -> int:
+    """The trainer target that makes the power meter read the wanted watts, at this ratio."""
+    return round(wanted.watts / ratio)
 
 
 def _drift(ratio: float) -> float:

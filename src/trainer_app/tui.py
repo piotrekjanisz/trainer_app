@@ -206,7 +206,7 @@ class RideApp(App[None]):
 
     def action_toggle_power_match(self) -> None:
         self._power_match.toggle()
-        self._show_match(time.monotonic())
+        self._show_match()
         self._show_target()
         self._wake.set()
 
@@ -245,20 +245,20 @@ class RideApp(App[None]):
         now = time.monotonic()
         meter = self._readings.latest(Source.POWER_METER, now)
         self._power_match.record(now, self._confirmed, self._readings.latest(Source.TRAINER, now), meter)
-        self._show_match(now)
+        self._show_match()
         self._show_target()
         self._wake.set()  # the trainer's corrected target may have moved
 
-    def _show_match(self, now: float) -> None:
+    def _show_match(self) -> None:
         reading = self._power_match.reading()
         metric = self.query_one("#match", Metric)
-        metric.display = self._readings.latest(Source.POWER_METER, now).power_w is not None and reading is not None
-        metric.set_class(isinstance(reading, Correction) and reading.level is Level.WARNING, "warning")
-        metric.set_class(isinstance(reading, Correction) and reading.level is Level.ERROR, "error")
+        metric.display = reading is not None
         match reading:
             case Learning():
+                metric.set_classes("")
                 metric.show_text("…")
             case Correction(percent, level):
+                metric.set_classes(level.name.lower())  # warning and error have their own colour
                 metric.show_text(f"{percent:+.1f}%{'!' if level is Level.ERROR else ''}")
 
     def _show_target(self) -> None:

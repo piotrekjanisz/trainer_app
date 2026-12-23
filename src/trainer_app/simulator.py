@@ -194,7 +194,7 @@ class Demo:
         power = 0.0 if self._trainer is None else self._trainer.power_w
         warmth = min(1.0, (time.monotonic() - self._started) / WARM_UP_S)
         bias = BIAS_COLD + (BIAS_WARM - BIAS_COLD) * warmth
-        return max(0, round(power / (1 + bias) + random.gauss(0, 3)))  # a few % off the trainer's estimate
+        return max(0, round(power / (1 + bias) + random.gauss(0, 3)))  # BIAS_COLD to BIAS_WARM below the trainer
 
     def _heart_rate(self) -> int:
         power = 0.0 if self._trainer is None else self._trainer.power_w

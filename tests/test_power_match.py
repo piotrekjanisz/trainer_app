@@ -146,3 +146,10 @@ def test_coming_back_to_erg_at_the_same_watts_waits_10_s_before_learning(away: t
     assert match.reading() == Learning()  # 30 more usable seconds only come at 101 s
     _ride(match, 96, 105, Erg(200), trainer_w=200, meter_w=210)
     assert match.reading() == Correction(5.0, Level.OK)
+
+
+def test_the_match_reading_shows_nothing_while_the_power_meter_is_away() -> None:
+    match = PowerMatch()
+    _ride(match, 0, 99, Erg(200), trainer_w=200, meter_w=210)
+    _ride(match, 100, 101, Erg(200), trainer_w=200, meter_w=None)
+    assert match.reading() is None
