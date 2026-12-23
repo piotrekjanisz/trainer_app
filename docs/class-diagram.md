@@ -1,8 +1,8 @@
 # Class diagram
 
 - **UI**: the screen and its widgets (`tui.py`)
-- **Core**: what the rider can ask for, and which source each metric shows, independent of screen and Bluetooth
-  (`modes.py`, `readings.py`)
+- **Core**: what the rider can ask for, which source each metric shows, and power match, independent of screen and
+  Bluetooth (`modes.py`, `readings.py`, `power_match.py`)
 - **DeviceConnection**: what each device is, keeping each device connected, the FTMS, Heart Rate and Cycling Power
   protocols, and the links to real or simulated devices (`devices.py`, `link.py`, `bluetooth.py`, `trainer.py`,
   `strap.py`, `power_meter.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
@@ -18,15 +18,20 @@ classDiagram
         class RideApp {
             -Mode wanted
             -Mode confirmed
+            -Mode sent
             -use_trainer(client, describe)
             -use_sensor(source, sensor) Session
-            -apply(trainer, mode)
+            -match_power()
+            -trainer_target() Mode
+            -as_wanted(applied) Mode
+            -apply(trainer, wanted, target)
         }
         class DevicePane {
             +show(statuses)
         }
         class Metric {
             +show(value)
+            +show_text(text)
         }
         class TargetInput {
             +ask(mode)
@@ -52,6 +57,26 @@ classDiagram
             POWER_METER
         }
         class Sample
+        class PowerMatch {
+            +on
+            +matched
+            +record(at, mode, trainer, power_meter)
+            +target(wanted, at) int
+            +wanted_for(trainer_w) int
+            +reading() Learning | Correction | None
+            +toggle()
+        }
+        class Learning
+        class Correction {
+            +percent
+            +level
+        }
+        class Level {
+            <<enumeration>>
+            OK
+            WARNING
+            ERROR
+        }
     }
     namespace DeviceConnection {
         class Device {
@@ -129,7 +154,12 @@ classDiagram
     RideApp *-- Metric
     RideApp *-- TargetInput
     RideApp *-- Readings
-    RideApp --> Mode : wanted, confirmed
+    RideApp *-- PowerMatch
+    PowerMatch ..> Sample : trainer and power meter
+    PowerMatch ..> Learning : reading
+    PowerMatch ..> Correction : reading
+    Correction --> Level
+    RideApp --> Mode : wanted, confirmed, sent
     RideApp ..> stay_connected : one per device
     RideApp ..> Trainer : creates per connection
     RideApp ..> Sensor : reads per connection

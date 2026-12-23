@@ -25,7 +25,7 @@ source's data is turned into a sample, so the rules for choosing a source don't 
 **Status**: where a device's connection stands: looking for it, connected, or retrying after a failure. The Devices
 pane shows one per device. _Avoid_: state (too general).
 
-**Power match**: (not built yet) ERG in which the app keeps adjusting the trainer's target so that the *power meter*,
+**Power match**: ERG in which the app keeps adjusting the trainer's target so that the *power meter*,
 rather than the trainer, reads the wanted watts. The trainer is sent the wanted watts divided by the correction ratio.
 On by default whenever a power meter is sending. See ADR 0002.
 
