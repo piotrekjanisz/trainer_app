@@ -3,6 +3,7 @@
 import asyncio
 import random
 import struct
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import cast
@@ -16,6 +17,10 @@ from trainer_app.bluetooth import BATTERY_LEVEL, GattClient, NotifyCallback
 DATA_PERIOD_S = 0.5
 MAX_RESISTANCE_TENTHS = 200
 MAX_POWER_W = 900
+# How far the demo trainer reads above the demo power meter: it drifts as the trainer warms up, then stays put.
+BIAS_COLD = 0.02
+BIAS_WARM = 0.06
+WARM_UP_S = 15 * 60
 
 _CHARACTERISTICS = {
     ftms.FEATURE: struct.pack("<II", 0, 1 << 2 | 1 << 3),
@@ -156,6 +161,7 @@ class Demo:
 
     def __init__(self) -> None:
         self._trainer: SimulatedTrainer | None = None
+        self._started = time.monotonic()
 
     @asynccontextmanager
     async def trainer(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
@@ -186,7 +192,9 @@ class Demo:
 
     def _power_at_the_pedals(self) -> int:
         power = 0.0 if self._trainer is None else self._trainer.power_w
-        return max(0, round(power * 0.97 + random.gauss(0, 3)))  # a few % off the trainer's estimate
+        warmth = min(1.0, (time.monotonic() - self._started) / WARM_UP_S)
+        bias = BIAS_COLD + (BIAS_WARM - BIAS_COLD) * warmth
+        return max(0, round(power / (1 + bias) + random.gauss(0, 3)))  # a few % off the trainer's estimate
 
     def _heart_rate(self) -> int:
         power = 0.0 if self._trainer is None else self._trainer.power_w

@@ -28,8 +28,17 @@ A heart-rate strap's reading replaces the trainer's. If the strap sends nothing 
 heart rate again while it reconnects; the trainer keeps holding your target either way.
 
 A power meter works the same way for power and cadence: POWER shows its watts, with the trainer's own beside it as
-TRAINER W, and CADENCE comes from its crank data (or the trainer's, if it sends none). ERG still holds the trainer's
-watts, so the two may differ by a few percent.
+TRAINER W, and CADENCE comes from its crank data (or the trainer's, if it sends none).
+
+With a power meter sending, ERG holds your watts as the power meter reads them (power match). The app learns how far
+the two read apart (power meter W ÷ trainer W over the last 3 minutes of steady riding at 40 rpm or more) and sends the
+trainer the wanted watts corrected by that ratio. For the first minute of a ride ERG holds the trainer's watts, then
+the correction is applied; after that it follows drift as the trainer warms up, by at most 1% every 30 s. The Target
+line reads `ERG 250 W · matched` while it is at work. MATCH, next to TRAINER W, shows the correction (`+3.1%`, or `…`
+while learning): in warning colour from 10% apart, and in error colour with `!` beyond 15%, when the app stops
+following the power meter until it reads within 15% again. If the power meter drops out, the trainer keeps its last
+corrected target. Each ride starts learning afresh. In the demo, the trainer drifts from 2% to 6% above the power meter
+over the first 15 minutes.
 
 `uv tool install .` makes `trainer_app` available everywhere. WSL2 has no Bluetooth: there, install it with Windows
 Python instead, running `uv tool install <\\wsl.localhost path to this directory>` from PowerShell.
@@ -41,6 +50,7 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 | `e` | ERG: type the watts, Enter |
 | `r` | resistance: type the percentage of the trainer's range, Enter |
 | up / down, `+` / `-` | +-5 W in ERG, +-1% in resistance mode (or one trainer level, if that is coarser) |
+| `m` | power match off (ERG holds the trainer's watts) or back on; it keeps learning while off |
 | `q` | disconnect and quit |
 
 The Devices pane shows each device and where its connection stands, with the strap's battery level when it reports

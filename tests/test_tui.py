@@ -6,7 +6,7 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import Digits, Label, Sparkline
 
-from trainer_app import ftms, readings, simulator, tui
+from trainer_app import ftms, power_match, readings, simulator, tui
 from trainer_app.bluetooth import GattClient
 from trainer_app.readings import Source
 from trainer_app.simulator import Demo, SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
@@ -22,6 +22,7 @@ class Recorder:
         self.opened = 0
         self.closed = 0
         self.drop: Callable[[], None] = lambda: None
+        self.trainer: SimulatedTrainer | None = None
 
     @asynccontextmanager
     async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
@@ -37,7 +38,7 @@ class Recorder:
 
         self.opened += 1
         self.drop = on_disconnect
-        trainer = __Trainer()
+        trainer = self.trainer = __Trainer()
         riding = asyncio.create_task(trainer.ride())
         try:
             yield trainer
@@ -245,4 +246,89 @@ async def test_the_power_graph_follows_the_power_meter_while_the_trainer_is_away
         await _until(pilot, lambda: "○ Trainer" in _text(app, "DevicePane Label"))
         power_meter.power_w = 245
         await _until(pilot, lambda: list(app.query_one(Sparkline).data or [])[-1] == 245)
+        await pilot.press("q")
+
+
+class BiasedPowerMeter:
+    """Connects to a simulated power meter that reads a fixed share of the recorded trainer's power."""
+
+    def __init__(self, trainer: Recorder, share: float) -> None:
+        self.trainer = trainer
+        self.share = share
+
+    @asynccontextmanager
+    async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        def __power() -> int:
+            return 0 if self.trainer.trainer is None else round(self.trainer.trainer.power_w * self.share)
+
+        power_meter = SimulatedPowerMeter(power=__power, cadence_rpm=88)
+        sending = asyncio.create_task(power_meter.ride())
+        try:
+            yield power_meter
+        finally:
+            sending.cancel()
+
+
+def _quick_power_match(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
+    monkeypatch.setattr(power_match, "SETTLE_S", 0.2)
+    monkeypatch.setattr(power_match, "FIRST_ESTIMATE_AFTER_S", 0.5)
+
+
+def _power_targets(recorder: Recorder) -> list[int]:
+    return [int.from_bytes(bytes.fromhex(write)[1:], "little") for write in recorder.written if write.startswith("05")]
+
+
+async def test_with_a_power_meter_erg_holds_the_wanted_watts_as_the_power_meter_reads_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _quick_power_match(monkeypatch)
+    trainer = Recorder()
+    power_meter = BiasedPowerMeter(trainer, share=0.97)
+    app = RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _digits(app, "match") == "…")
+        await pilot.press("e", *"200", "enter")
+        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W · matched")
+        assert -4 <= float(_digits(app, "match").rstrip("%")) <= -2  # the trainer reports power with noise
+        await _until(pilot, lambda: _power_targets(trainer)[-1] != 200)
+        assert _power_targets(trainer)[0] == 200
+        assert 204 <= _power_targets(trainer)[-1] <= 208  # 200 / 0.97
+        await pilot.press("q")
+
+
+async def test_m_switches_power_match_off_and_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    _quick_power_match(monkeypatch)
+    trainer = Recorder()
+    power_meter = BiasedPowerMeter(trainer, share=0.97)
+    app = RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})
+    async with app.run_test() as pilot:
+        await pilot.press("e", *"200", "enter")
+        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W · matched")
+        await pilot.press("m")
+        await _until(pilot, lambda: _power_targets(trainer)[-1] == 200)
+        assert _text(app, "#target") == "Target: ERG 200 W"
+        assert not app.query_one("#match").display
+        await pilot.press("m")
+        await _until(pilot, lambda: _power_targets(trainer)[-1] != 200)
+        assert _text(app, "#target") == "Target: ERG 200 W · matched"
+        assert app.query_one("#match").display
+        assert 204 <= _power_targets(trainer)[-1] <= 208
+        await pilot.press("q")
+
+
+async def test_a_power_meter_far_off_the_trainer_shows_an_error_and_is_not_followed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _quick_power_match(monkeypatch)
+    trainer = Recorder()
+    power_meter = BiasedPowerMeter(trainer, share=1.5)
+    app = RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})
+    async with app.run_test() as pilot:
+        await pilot.press("e", *"200", "enter")
+        await _until(pilot, lambda: _digits(app, "match").endswith("%!"))
+        assert app.query_one("#match").has_class("error")
+        assert _text(app, "#target") == "Target: ERG 200 W"
+        assert set(_power_targets(trainer)) == {200}
         await pilot.press("q")

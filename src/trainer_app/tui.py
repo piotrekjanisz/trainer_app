@@ -19,12 +19,14 @@ from trainer_app.bluetooth import Connector, GattClient
 from trainer_app.devices import DEVICES, SENSORS, Sensor
 from trainer_app.link import Connected, Looking, Retrying, Session, Status, stay_connected
 from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
+from trainer_app.power_match import Correction, Learning, Level, PowerMatch
 from trainer_app.readings import Readings, Sample, Source
 from trainer_app.trainer import Trainer
 
 RETRY_DELAY_S = 3.0
 REDRAW_PERIOD_S = 1.0  # so a reading that goes stale is replaced even when nothing new arrives
 POWER_HISTORY_SAMPLES = 240
+MATCH_PERIOD_S = 1.0  # power match compares the two sources' power at this pace
 
 
 class SampleReceived(Message):
@@ -67,7 +69,10 @@ class Metric(Vertical):
         yield Digits("--")
 
     def show(self, value: float | None) -> None:
-        self.query_one(Digits).update("--" if value is None else self._template.format(value))
+        self.show_text("--" if value is None else self._template.format(value))
+
+    def show_text(self, text: str) -> None:
+        self.query_one(Digits).update(text)
 
 
 class TargetInput(Input):
@@ -113,7 +118,9 @@ class RideApp(App[None]):
     Metric Label, Metric Digits { width: 100%; text-align: center; }
     Metric Label { color: $text-muted; }
     #power Digits { color: $accent; }
-    #trainer-power { display: none; }
+    #trainer-power, #match { display: none; }
+    #match.warning Digits { color: $warning; }
+    #match.error Digits { color: $error; }
     #target { width: 100%; text-align: center; text-style: bold; }
     TargetInput { display: none; width: 30; margin: 0 1; }
     Sparkline { height: 1fr; min-height: 2; max-height: 10; margin: 1; }
@@ -123,6 +130,7 @@ class RideApp(App[None]):
         Binding("down,minus", "nudge(False)", "Easier", key_display="↓"),
         Binding("e", "ask_erg", "ERG"),
         Binding("r", "ask_resistance", "Resistance"),
+        Binding("m", "toggle_power_match", "Power match"),
         Binding("q", "quit", "Quit"),
         Binding("ctrl+c", "quit", show=False, priority=True),
     ]
@@ -134,7 +142,9 @@ class RideApp(App[None]):
         self._statuses: dict[Source, Status] = {source: Looking() for source in connectors}
         self._readings = Readings()
         self._wanted: Mode = Free()
-        self._confirmed: Mode = Free()
+        self._confirmed: Mode = Free()  # the wanted mode, once the trainer took it on
+        self._sent: Mode = Free()  # what the trainer was last sent: the wanted mode, corrected by power match
+        self._power_match = PowerMatch()
         self._resistance_step_percent = 0.0
         self._wake = asyncio.Event()
         self._power = deque([0.0] * POWER_HISTORY_SAMPLES, maxlen=POWER_HISTORY_SAMPLES)
@@ -145,6 +155,7 @@ class RideApp(App[None]):
         with Horizontal(id="metrics"):
             yield Metric("POWER W", "{:.0f}", id="power")
             yield Metric("TRAINER W", "{:.0f}", id="trainer-power")
+            yield Metric("MATCH", "{:+.1f}%", id="match")
             yield Metric("CADENCE RPM", "{:.0f}", id="cadence")
             yield Metric("SPEED KM/H", "{:.1f}", id="speed")
             yield Metric("HEART RATE BPM", "{:.0f}", id="heart-rate")
@@ -157,6 +168,7 @@ class RideApp(App[None]):
         self._show_target()
         self.query_one(DevicePane).show(self._statuses)
         self.set_interval(REDRAW_PERIOD_S, self._show_metrics)
+        self.set_interval(MATCH_PERIOD_S, self._match_power)
         for source, connector in self._connectors.items():
             session = self._use_trainer if source is Source.TRAINER else self._use_sensor(source, SENSORS[source])
 
@@ -192,6 +204,12 @@ class RideApp(App[None]):
     def action_ask_resistance(self) -> None:
         self.query_one(TargetInput).ask(Resistance)
 
+    def action_toggle_power_match(self) -> None:
+        self._power_match.toggle()
+        self._show_match(time.monotonic())
+        self._show_target()
+        self._wake.set()
+
     @on(Input.Submitted)
     def _target_entered(self) -> None:
         entry = self.query_one(TargetInput)
@@ -223,9 +241,30 @@ class RideApp(App[None]):
         self.query_one("#heart-rate", Metric).show(shown.heart_rate_bpm)
         return shown
 
+    def _match_power(self) -> None:
+        now = time.monotonic()
+        meter = self._readings.latest(Source.POWER_METER, now)
+        self._power_match.record(now, self._confirmed, self._readings.latest(Source.TRAINER, now), meter)
+        self._show_match(now)
+        self._show_target()
+        self._wake.set()  # the trainer's corrected target may have moved
+
+    def _show_match(self, now: float) -> None:
+        reading = self._power_match.reading()
+        metric = self.query_one("#match", Metric)
+        metric.display = self._readings.latest(Source.POWER_METER, now).power_w is not None and reading is not None
+        metric.set_class(isinstance(reading, Correction) and reading.level is Level.WARNING, "warning")
+        metric.set_class(isinstance(reading, Correction) and reading.level is Level.ERROR, "error")
+        match reading:
+            case Learning():
+                metric.show_text("…")
+            case Correction(percent, level):
+                metric.show_text(f"{percent:+.1f}%{'!' if level is Level.ERROR else ''}")
+
     def _show_target(self) -> None:
+        matched = " · matched" if isinstance(self._wanted, Erg) and self._power_match.matched else ""
         pending = "" if self._wanted == self._confirmed else " ..."
-        self.query_one("#target", Label).update(f"Target: {describe(self._wanted)}{pending}")
+        self.query_one("#target", Label).update(f"Target: {describe(self._wanted)}{matched}{pending}")
 
     def _want(self, mode: Mode) -> None:
         self._wanted = mode
@@ -255,11 +294,12 @@ class RideApp(App[None]):
         try:
             while True:
                 self._wake.clear()
-                if self._wanted != self._confirmed:
-                    await self._apply(trainer, self._wanted)
+                target = self._trainer_target()
+                if (self._wanted, target) != (self._confirmed, self._sent):
+                    await self._apply(trainer, self._wanted, target)
                 await self._wake.wait()
         finally:
-            self._confirmed = Free()
+            self._confirmed = self._sent = Free()
             self._show_target()
 
     def _use_sensor(self, source: Source, sensor: Sensor) -> Session:
@@ -270,12 +310,19 @@ class RideApp(App[None]):
 
         return __use
 
-    async def _apply(self, trainer: Trainer, mode: Mode) -> None:
+    def _trainer_target(self) -> Mode:
+        if isinstance(self._wanted, Erg):
+            return Erg(self._power_match.target(self._wanted, time.monotonic()))
+        return self._wanted
+
+    async def _apply(self, trainer: Trainer, wanted: Mode, target: Mode) -> None:
         try:
-            self._confirmed = await _send(trainer, mode)
+            applied = await _send(trainer, target)
+            self._sent = target
+            self._confirmed = wanted if applied == target else applied  # clamped to the trainer's range
         except TargetRejected as rejection:
             self.notify(str(rejection), severity="error")
-        if self._wanted == mode:
+        if self._wanted == wanted:
             self._wanted = self._confirmed
         self._show_target()
 
