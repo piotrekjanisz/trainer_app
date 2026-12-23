@@ -332,3 +332,21 @@ async def test_a_power_meter_far_off_the_trainer_shows_an_error_and_is_not_follo
         assert _text(app, "#target") == "Target: ERG 200 W"
         assert set(_power_targets(trainer)) == {200}
         await pilot.press("q")
+
+
+async def test_a_corrected_target_beyond_the_trainer_range_shows_the_watts_the_power_meter_will_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _quick_power_match(monkeypatch)
+    trainer = Recorder()
+    power_meter = BiasedPowerMeter(trainer, share=0.95)
+    app = RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})
+    async with app.run_test() as pilot:
+        await pilot.press("e", *"880", "enter")  # 880 / 0.95 = 926 W, beyond the trainer's 900 W
+        await _until(pilot, lambda: _power_targets(trainer)[-1] == 900)
+        await _until(pilot, lambda: _text(app, "#target").endswith("· matched"))
+        await pilot.pause(0.3)  # time for a second, wrong write to show up
+        wanted_w = int(_text(app, "#target").split()[2])
+        assert 845 <= wanted_w <= 865  # 900 W at the trainer reads about 855 W on the power meter
+        assert _power_targets(trainer)[-1] == 900
+        await pilot.press("q")

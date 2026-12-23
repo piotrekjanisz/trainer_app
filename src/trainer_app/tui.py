@@ -315,11 +315,15 @@ class RideApp(App[None]):
             return Erg(self._power_match.target(self._wanted, time.monotonic()))
         return self._wanted
 
+    def _as_wanted(self, applied: Mode) -> Mode:
+        """What a target the trainer took on means for the rider: in ERG, the watts the power meter will read."""
+        return Erg(self._power_match.wanted_for(applied.watts)) if isinstance(applied, Erg) else applied
+
     async def _apply(self, trainer: Trainer, wanted: Mode, target: Mode) -> None:
         try:
             applied = await _send(trainer, target)
             self._sent = target
-            self._confirmed = wanted if applied == target else applied  # clamped to the trainer's range
+            self._confirmed = wanted if applied == target else self._as_wanted(applied)  # clamped to its range
         except TargetRejected as rejection:
             self.notify(str(rejection), severity="error")
         if self._wanted == wanted:

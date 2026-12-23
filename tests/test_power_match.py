@@ -1,4 +1,6 @@
-from trainer_app.modes import Erg
+import pytest
+
+from trainer_app.modes import Erg, Resistance
 from trainer_app.power_match import Correction, Learning, Level, PowerMatch
 from trainer_app.readings import Sample
 
@@ -117,3 +119,30 @@ def test_riding_within_10_s_of_a_target_change_teaches_nothing() -> None:
     for start in range(0, 200, 9):  # the rider changes the target every 9 s
         _ride(match, start, start + 8, Erg(200 + start % 2), trainer_w=200, meter_w=210)
     assert match.reading() == Learning()
+
+
+def test_a_power_meter_dropout_holds_the_target_even_while_it_was_still_stepping_toward_a_new_ratio() -> None:
+    match = PowerMatch()
+    _ride(match, 0, 299, Erg(200), trainer_w=200, meter_w=210)  # matched at 190 W
+    stepping = _ride(match, 300, 499, Erg(200), trainer_w=200, meter_w=228)  # on its way to 200 / 1.14 = 175 W
+    assert stepping[-1] > 176
+    assert set(_ride(match, 500, 799, Erg(200), trainer_w=200, meter_w=None)) == {stepping[-1]}
+
+
+@pytest.mark.parametrize(
+    "away",
+    [
+        (Resistance(40), Sample(power_w=200, cadence_rpm=90)),  # the rider switched to resistance and back
+        (Erg(200), Sample()),  # the trainer dropped and reconnected
+    ],
+)
+def test_coming_back_to_erg_at_the_same_watts_waits_10_s_before_learning(away: tuple[Erg | Resistance, Sample]) -> None:
+    match = PowerMatch()
+    _ride(match, 0, 40, Erg(200), trainer_w=200, meter_w=210)  # 30 s usable, from 10 s on
+    mode, trainer = away
+    for at in range(41, 61):
+        match.record(at, mode, trainer, Sample(power_w=210, cadence_rpm=90))
+    _ride(match, 61, 95, Erg(200), trainer_w=200, meter_w=210)
+    assert match.reading() == Learning()  # 30 more usable seconds only come at 101 s
+    _ride(match, 96, 105, Erg(200), trainer_w=200, meter_w=210)
+    assert match.reading() == Correction(5.0, Level.OK)

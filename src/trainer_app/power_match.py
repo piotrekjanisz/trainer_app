@@ -50,11 +50,13 @@ class PowerMatch:
         self._last_usable_at: float | None = None
         self._meter_sending = False
         self._target: int | None = None
-        self._target_changed_at = 0.0
+        self._settling_since = 0.0
 
     def record(self, at: float, mode: Mode, trainer: Sample, power_meter: Sample) -> None:
         """`trainer` and `power_meter` are each source's latest reading, empty once stale."""
         self._meter_sending = power_meter.power_w is not None
+        if not isinstance(mode, Erg) or trainer.power_w is None:
+            self._settling_since = at  # back in ERG, or back at all, the trainer settles on its target again
         if not self._usable(at, mode, trainer, power_meter):
             self._last_usable_at = None
             return
@@ -80,8 +82,12 @@ class PowerMatch:
             target = wanted.watts
         if target != self._target:
             self._target = target
-            self._target_changed_at = at
+            self._settling_since = at
         return target
+
+    def wanted_for(self, trainer_w: int) -> int:
+        """The wanted watts a trainer target stands for: the other way round from `target`."""
+        return round(trainer_w * self._applied) if self.on else trainer_w
 
     @property
     def matched(self) -> bool:
@@ -105,7 +111,7 @@ class PowerMatch:
 
     def _update(self, wanted: Erg, at: float) -> None:
         """Moves the applied ratio toward the learned one: all at once at first, then in small, rare steps."""
-        if self._learned is None or self._beyond_limit():
+        if self._learned is None or self._beyond_limit() or not self._meter_sending:
             return
         if self._updated_at is None:
             self._applied, self._updated_at = self._learned, at
@@ -130,7 +136,7 @@ class PowerMatch:
             and cadence_rpm is not None
             and cadence_rpm >= MIN_CADENCE_RPM
             and self._target is not None
-            and at - self._target_changed_at >= SETTLE_S
+            and at - self._settling_since >= SETTLE_S
         )
 
 
