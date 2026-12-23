@@ -23,6 +23,7 @@ classDiagram
             -use_sensor(source, sensor) Session
             -match_power()
             -trainer_target() Mode
+            -as_wanted(applied) Mode
             -apply(trainer, wanted, target)
         }
         class DevicePane {
@@ -61,8 +62,20 @@ classDiagram
             +matched
             +record(at, mode, trainer, power_meter)
             +target(wanted, at) int
+            +wanted_for(trainer_w) int
             +reading() Learning | Correction | None
             +toggle()
+        }
+        class Learning
+        class Correction {
+            +percent
+            +level
+        }
+        class Level {
+            <<enumeration>>
+            OK
+            WARNING
+            ERROR
         }
     }
     namespace DeviceConnection {
@@ -143,7 +156,10 @@ classDiagram
     RideApp *-- Readings
     RideApp *-- PowerMatch
     PowerMatch ..> Sample : trainer and power meter
-    RideApp --> Mode : wanted, confirmed
+    PowerMatch ..> Learning : reading
+    PowerMatch ..> Correction : reading
+    Correction --> Level
+    RideApp --> Mode : wanted, confirmed, sent
     RideApp ..> stay_connected : one per device
     RideApp ..> Trainer : creates per connection
     RideApp ..> Sensor : reads per connection
