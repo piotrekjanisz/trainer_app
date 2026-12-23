@@ -1,0 +1,50 @@
+# 3. Structured workouts: one model, a parser per format, power targets only
+
+Date: 2026-12-23
+
+## Status
+
+Accepted.
+
+## Context
+
+Riders follow planned workouts: a warm-up, repeated intervals, recoveries. These are written in several established
+formats (Zwift's XML, TrainerRoad's .erg/.mrc, intervals.icu's text, FIT workouts), with targets in watts or as a
+percentage of FTP. The app should ride them in ERG, and also in resistance mode, which some riders prefer for intervals.
+None of these formats describes resistance.
+
+## Decision
+
+- **One workout model, independent of format.** Steps (steady, ramp, free ride) with a duration in time, and repeats of
+  a block, one level deep. A target is either watts or % FTP. Each format gets its own parser into this model; the
+  rest of the app only knows the model. Distance-based steps and cadence, heart-rate or pace targets are left out
+  until a format we parse needs them; a parser refuses a file that uses them, naming the line, rather than riding
+  something else.
+- **First format: a subset of intervals.icu's workout text**, because it is easy to write by hand: section headers,
+  `Nx` repeat blocks, and steps such as `- 5m 75%`, `- 30s 300w`, `- 10m ramp 50-75%` and `- 5m freeride`. Zones,
+  ranges, cadence and nested repeats are refused. Zwift's XML is not a goal for now; .erg/.mrc would be the next one.
+- **FTP lives in the rider's config file** (`config.ini`, `[rider] ftp`), read with the standard library, so that a
+  later feature (remembered devices) can share it. There is no `--ftp` flag. A % FTP workout without an FTP is refused
+  at start.
+- **Power targets everywhere; resistance mode is guidance only.** In ERG the app sends each target (through power match
+  when a power meter is sending). In resistance mode the rider sets the resistance, and the app shows the target next
+  to the power being ridden, green when in target (3 s average within ±5%). Working out a resistance from a power
+  target would need a model of each trainer and of the rider's cadence, which the app does not have.
+- **A free-ride step in an ERG workout** puts the trainer in resistance mode at the rider's last resistance, and goes
+  back to ERG after it, as a trainer cannot be left without a target.
+- **The workout clock follows the rider**: it starts on the first pedal stroke and pauses by itself when the rider
+  stops pedalling, as well as on `space`. The trainer keeps its target while paused, so nothing changes under the
+  rider when they stop briefly.
+- **The rider stays in control without editing the workout**: up and down change the intensity (1% steps, 50-150%)
+  in ERG, `r` and `e` switch between resistance and ERG while the workout keeps running. There is no key to skip a
+  step: it is too easy to press by mistake mid-interval.
+- **Loaded with `--workout FILE`.** No library, no picker, no editor, no recording of the ride.
+
+## Consequences
+
+- A second format means a new parser and its tests, not changes to the workout model or to riding a workout.
+- Workouts written for resistance (if any format has them) cannot be ridden as written.
+- Without an FTP in the config file, only workouts in watts can be ridden.
+- ERG ramps send a new target about once a second, so power match learns little during a ramp, as its targets keep
+  changing.
+- Rides are not saved: riders who want a record still need another app or their head unit.
