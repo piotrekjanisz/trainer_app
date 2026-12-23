@@ -40,6 +40,23 @@ following the power meter until it reads within 15% again. If the power meter dr
 corrected target. Each ride starts learning afresh. In the demo, the trainer drifts from 2% to 6% above the power meter
 over the first 15 minutes.
 
+## Config file
+
+Your own settings live in `config.ini`, which you write by hand (the app never creates or changes it):
+
+- `$XDG_CONFIG_HOME/trainer_app/config.ini`, or `~/.config/trainer_app/config.ini` when `XDG_CONFIG_HOME` is not set
+- `%APPDATA%\trainer_app\config.ini` on Windows (including Windows Python run from WSL2)
+
+For now it holds your FTP, in watts, which workouts with % FTP targets need:
+
+```ini
+[rider]
+ftp = 250
+```
+
+Without the file, or without `ftp`, the app runs as usual. If the file is there but cannot be read (not INI, or `ftp`
+not a positive whole number), the app stops at start and says what is wrong.
+
 `uv tool install .` makes `trainer_app` available everywhere. WSL2 has no Bluetooth: there, install it with Windows
 Python instead, running `uv tool install <\\wsl.localhost path to this directory>` from PowerShell.
 
@@ -65,7 +82,7 @@ uv run pytest && uv run mypy src tests && uv run ruff check src tests
 `ftms.py` and `hrs.py` are the protocols (pure, tested), `bluetooth.py` finds and connects to any Bluetooth LE device,
 `trainer.py` and `strap.py` use a connected trainer or strap, `link.py` keeps each device connected, `devices.py`
 describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to read it),
-`readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
+`config.py` finds and reads the config file (pure, tested), `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
 trainer's and the power meter's power (pure, tested), `workout.py` is the workout model and where the rider is in it at
 any time, `intervals_text.py` reads intervals.icu's workout text into it (both pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,
 and `simulator.py` holds the pretend devices behind `--demo`.

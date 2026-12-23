@@ -1,10 +1,12 @@
 """Ride an FTMS trainer in ERG or resistance mode from the terminal."""
 
 import argparse
+import os
 from dataclasses import dataclass
 from functools import partial
 
 from trainer_app.bluetooth import Connector, connect_bluetooth
+from trainer_app.config import ConfigError, config_path, read_settings
 from trainer_app.devices import DEVICES
 from trainer_app.readings import Source
 from trainer_app.simulator import Demo
@@ -74,6 +76,10 @@ def connectors(wanted: dict[Source, Bluetooth | Simulated]) -> dict[Source, Conn
 
 
 def main() -> None:
+    try:
+        read_settings(config_path(os.environ, windows=os.name == "nt"))  # the FTP is used once workouts load (#16)
+    except ConfigError as error:
+        raise SystemExit(error) from None
     RideApp(connectors(wanted_devices())).run()
 
 

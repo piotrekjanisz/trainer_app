@@ -50,7 +50,7 @@ no other repeat.
 **Free ride**: riding with no target: the app's mode before the rider picks one, and a workout step without a target.
 A free-ride step in an ERG workout puts the trainer in resistance mode at the rider's last resistance.
 
-**FTP**: (not built yet) functional threshold power, in watts, set in the config file. A target given as % FTP is
+**FTP**: functional threshold power, in watts, set in the config file. A target given as % FTP is
 turned into watts with it when the workout is loaded.
 
 **Intensity**: (not built yet) a percentage, 100% at the start of every run and 50-150%, that scales every remaining
@@ -63,5 +63,5 @@ is shown in green then.
 itself when cadence stays under 20 rpm for 3 s and on `space`, and resumes when the rider pedals again or presses
 `space`. The trainer keeps its target while it is paused.
 
-**Config file**: (not built yet) the rider's own settings, written by hand: `config.ini` in
+**Config file**: the rider's own settings, written by hand: `config.ini` in
 `$XDG_CONFIG_HOME/trainer_app/` (`~/.config/trainer_app/` by default), or `%APPDATA%\trainer_app\` on Windows.
