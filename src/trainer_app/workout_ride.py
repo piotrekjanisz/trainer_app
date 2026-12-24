@@ -6,7 +6,7 @@ Samples and time in, the wanted mode and what to show out; no Bluetooth or scree
 import math
 from collections import deque
 
-from trainer_app.modes import Erg, Mode, Resistance
+from trainer_app.modes import Erg, Mode, Resistance, nudged
 from trainer_app.readings import Sample
 from trainer_app.workout import FreeRide, Ramp, Steady, Step, Target, Watts, Workout
 
@@ -46,26 +46,29 @@ class WorkoutRide:
             if self._since is None and not self._held:
                 self._since = at
 
-    def change_intensity(self, up: bool) -> None:
-        changed = self.intensity_percent + (1 if up else -1)
-        self.intensity_percent = max(MIN_INTENSITY_PERCENT, min(MAX_INTENSITY_PERCENT, changed))
-
-    def set_resistance(self, percent: float) -> None:
-        """Up and down in resistance mode or in a free-ride step: the mode stays."""
-        self._resistance_percent = percent
+    def nudge(self, up: bool, at: float, trainer_step_percent: float = 0.0) -> None:
+        """Up and down: the intensity in ERG, the resistance in resistance mode and in a free-ride step."""
+        if self._in_erg and self.target_w(at) is not None:
+            changed = self.intensity_percent + (1 if up else -1)
+            self.intensity_percent = max(MIN_INTENSITY_PERCENT, min(MAX_INTENSITY_PERCENT, changed))
+        else:
+            resistance = nudged(Resistance(self._resistance_percent), up, trainer_step_percent)
+            assert isinstance(resistance, Resistance)
+            self._resistance_percent = resistance.percent
 
     def ride_resistance(self, percent: float) -> None:
         """`r`: the rider sets the resistance; the workout keeps running as guidance."""
         self._in_erg = False
         self._resistance_percent = percent
 
+    @property
+    def follows_erg(self) -> bool:
+        """In ERG at the workout's targets (a free-ride step aside), rather than in resistance mode."""
+        return self._in_erg
+
     def follow_in_erg(self) -> None:
         """`e`: back to ERG at the workout's targets."""
         self._in_erg = True
-
-    def keys_change_intensity(self, at: float) -> bool:
-        """Whether up and down change the intensity rather than the resistance."""
-        return self._in_erg and self.target_w(at) is not None
 
     def toggle_pause(self, at: float) -> None:
         """Space: pauses the clock, or resumes it, even without pedalling (until it pauses by itself again)."""
@@ -102,7 +105,7 @@ class WorkoutRide:
         target_w = self.target_w(at)
         if target_w is None:
             return None
-        recent = [watts for sent, watts in self._power if sent > at - IN_TARGET_WINDOW_S]
+        recent = [watts for recorded_at, watts in self._power if recorded_at > at - IN_TARGET_WINDOW_S]
         return bool(recent) and abs(sum(recent) / len(recent) - target_w) <= target_w * IN_TARGET_MARGIN
 
     def done(self, at: float) -> bool:

@@ -106,7 +106,8 @@ trainer in resistance mode at your last resistance (0% if you set none), and goe
 that takes no power targets rides the whole workout in resistance mode, with a notice saying so.
 
 The **workout clock** starts on your first pedal stroke. It pauses by itself 3 s after your cadence drops under
-20 rpm, and runs again when you pedal. The trainer keeps its target while the clock is paused.
+20 rpm, and runs again when you pedal. `space` pauses it until you press `space` again (pedalling does not resume
+it), and also resumes a clock that paused by itself. The trainer keeps its target while the clock is paused.
 
 | Key, during a workout | |
 |---|---|

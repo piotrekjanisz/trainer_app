@@ -206,16 +206,13 @@ class RideApp(App[None]):
         self.exit()
 
     def action_nudge(self, up: bool) -> None:
-        if self._ride is not None and self._ride.keys_change_intensity(time.monotonic()):
-            self._ride.change_intensity(up)
+        if self._ride is not None:
+            self._ride.nudge(up, time.monotonic(), self._resistance_step_percent)
             self._follow_ride(rider=True)
             return
         target = nudged(self._wanted, up, self._resistance_step_percent)
         if target is None:
             self.notify("Pick a mode first: e for ERG, r for resistance", severity="warning")
-        elif self._ride is not None and isinstance(target, Resistance):
-            self._ride.set_resistance(target.percent)
-            self._follow_ride(rider=True)
         else:
             self._want(target)
 
@@ -362,8 +359,8 @@ class RideApp(App[None]):
         self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
         self._takes_power_targets = trainer.capabilities.power is not None
         describe_device(_describe_capabilities(trainer))
-        if self._ride is not None and not self._takes_power_targets and isinstance(self._wanted, Erg):
-            self._ride.ride_resistance(0.0)
+        if self._ride is not None and self._ride.follows_erg and not self._takes_power_targets:
+            self._ride.ride_resistance(self._wanted.percent if isinstance(self._wanted, Resistance) else 0.0)
             self._follow_ride(rider=True)
             self.notify(NO_ERG_WORKOUT, severity="warning")
         try:

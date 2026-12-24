@@ -442,3 +442,21 @@ async def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying
         await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 1%"))
         assert _power_targets(trainer) == []
         await pilot.press("q")
+
+
+async def test_a_trainer_without_erg_rides_a_workout_that_starts_with_a_free_ride_step_in_resistance_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
+    trainer = Recorder(erg=False)
+    app = RideApp({Source.TRAINER: trainer.connect}, Workout("W", (FreeRide(1), Steady(60, Watts(200)))))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _text(app, "#target").startswith("200 W"))
+        await pilot.pause(0.3)  # time for rejected power targets to show up
+        assert [notice.severity for notice in app._notifications] == ["warning"]  # the notice, no rejected target
+        await pilot.press("up")
+        await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 1%"))
+        assert [notice.severity for notice in app._notifications] == ["warning"]
+        assert _power_targets(trainer) == []
+        await pilot.press("q")

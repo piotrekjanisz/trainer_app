@@ -1,8 +1,9 @@
 # Class diagram
 
 - **UI**: the screen and its widgets (`tui.py`)
-- **Core**: what the rider can ask for, which source each metric shows, and power match, independent of screen and
-  Bluetooth (`modes.py`, `readings.py`, `power_match.py`)
+- **Core**: what the rider can ask for, which source each metric shows, power match, and workouts and riding them,
+  independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `workout.py`,
+  `intervals_text.py`, `workout_ride.py`)
 - **DeviceConnection**: what each device is, keeping each device connected, the FTMS, Heart Rate and Cycling Power
   protocols, and the links to real or simulated devices (`devices.py`, `link.py`, `bluetooth.py`, `trainer.py`,
   `strap.py`, `power_meter.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
@@ -21,7 +22,8 @@ classDiagram
             -Mode sent
             -use_trainer(client, describe)
             -use_sensor(source, sensor) Session
-            -match_power()
+            -tick()
+            -follow_ride()
             -trainer_target() Mode
             -as_wanted(applied) Mode
             -apply(trainer, wanted, target)
@@ -66,6 +68,28 @@ classDiagram
             +reading() Learning | Correction | None
             +toggle()
         }
+        class WorkoutRide {
+            +intensity_percent
+            +follows_erg
+            +record(at, shown)
+            +nudge(up, at, trainer_step_percent)
+            +ride_resistance(percent)
+            +follow_in_erg()
+            +toggle_pause(at)
+            +wanted(at) Mode | None
+            +target_w(at) int | None
+            +in_target(at) bool | None
+            +line(at) str
+            +clock_line(at) str
+        }
+        class Workout {
+            +name
+            +items
+            +in_watts(ftp) Workout
+            +at(seconds) Moment | None
+            +duration_s
+        }
+        class Moment
         class Learning
         class Correction {
             +percent
@@ -155,6 +179,11 @@ classDiagram
     RideApp *-- TargetInput
     RideApp *-- Readings
     RideApp *-- PowerMatch
+    RideApp *-- "0..1" WorkoutRide
+    WorkoutRide --> Workout : in watts
+    WorkoutRide ..> Sample : power and cadence shown
+    WorkoutRide ..> Mode : wanted
+    Workout ..> Moment : at
     PowerMatch ..> Sample : trainer and power meter
     PowerMatch ..> Learning : reading
     PowerMatch ..> Correction : reading

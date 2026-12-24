@@ -60,8 +60,8 @@ workout target. The up and down keys change it by 1% while an ERG workout is run
 is shown in green then.
 
 **Workout clock**: the time ridden into the workout. It starts on the first pedal stroke, pauses by
-itself when cadence stays under 20 rpm for 3 s and on `space`, and resumes when the rider pedals again or presses
-`space`. The trainer keeps its target while it is paused.
+itself when cadence stays under 20 rpm for 3 s, and resumes when the rider pedals again. `space` pauses it until
+`space` is pressed again, and resumes it after a pause of its own. The trainer keeps its target while it is paused.
 
 **Config file**: the rider's own settings, written by hand: `config.ini` in
 `$XDG_CONFIG_HOME/trainer_app/` (`~/.config/trainer_app/` by default), or `%APPDATA%\trainer_app\` on Windows.
