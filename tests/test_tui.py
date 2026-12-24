@@ -6,18 +6,20 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import Digits, Label, Sparkline
 
-from trainer_app import ftms, power_match, readings, simulator, tui
+from trainer_app import ftms, power_match, readings, simulator, tui, workout_ride
 from trainer_app.bluetooth import GattClient
 from trainer_app.readings import Source
 from trainer_app.simulator import Demo, SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
 from trainer_app.tui import RideApp
+from trainer_app.workout import FreeRide, Steady, Watts, Workout
 
 
 class Recorder:
     """Connects to simulated trainers that send data, recording control writes and how connections end."""
 
-    def __init__(self, rejected: ftms.OpCode | None = None) -> None:
+    def __init__(self, rejected: ftms.OpCode | None = None, erg: bool = True) -> None:
         self.rejected = rejected
+        self.erg = erg
         self.written: list[str] = []
         self.opened = 0
         self.closed = 0
@@ -29,6 +31,11 @@ class Recorder:
         recorder = self
 
         class __Trainer(SimulatedTrainer):
+            async def read_gatt_char(self, char_specifier: str) -> bytearray:
+                if char_specifier == ftms.FEATURE and not recorder.erg:
+                    return bytearray((0).to_bytes(4, "little") + (1 << 2).to_bytes(4, "little"))  # resistance only
+                return await super().read_gatt_char(char_specifier)
+
             async def write_gatt_char(self, char_specifier: str, data: bytes, response: bool) -> None:
                 recorder.written.append(data.hex())
                 if data[0] == recorder.rejected:
@@ -342,4 +349,96 @@ async def test_a_corrected_target_beyond_the_trainer_range_shows_the_watts_the_p
         wanted_w = int(_text(app, "#target").split()[2])
         assert 845 <= wanted_w <= 865  # 900 W at the trainer reads about 855 W on the power meter
         assert _power_targets(trainer)[-1] >= 899  # rounding the wanted watts may cost the trainer 1 W, no more
+        await pilot.press("q")
+
+
+def _workout_app(monkeypatch: pytest.MonkeyPatch, workout: Workout) -> tuple[RideApp, Recorder]:
+    """A trainer that sends data often, riding `workout` with the workout ticking 20 times a second."""
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
+    trainer = Recorder()
+    return RideApp({Source.TRAINER: trainer.connect}, workout), trainer
+
+
+async def test_a_workout_in_watts_steps_the_trainer_through_its_targets(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, trainer = _workout_app(monkeypatch, Workout("W", (Steady(1, Watts(150)), Steady(1, Watts(250)))))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _text(app, "#target") == "Workout done")
+        assert _power_targets(trainer) == [150, 250]
+        await pilot.press("q")
+
+
+async def test_space_pauses_the_workout_clock_and_the_trainer_keeps_its_target(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, trainer = _workout_app(monkeypatch, Workout("W", (Steady(30, Watts(200)), Steady(30, Watts(300)))))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _text(app, "#workout-clock") == "0:01 / 1:00")
+        await pilot.press("space")
+        await _until(pilot, lambda: _text(app, "#workout-clock").endswith(" · paused"))
+        paused_at = _text(app, "#workout-clock")
+        await pilot.pause(1.2)
+        assert (_text(app, "#workout-clock"), _power_targets(trainer)) == (paused_at, [200])
+        await pilot.press("space")
+        await _until(pilot, lambda: not _text(app, "#workout-clock").endswith(" · paused"))
+        await pilot.press("q")
+
+
+def _resistance_targets(recorder: Recorder) -> list[int]:
+    """In tenths of a level; the simulated trainer has 200, so 1% is 2 tenths."""
+    return [int.from_bytes(bytes.fromhex(write)[1:], "little") for write in recorder.written if write.startswith("04")]
+
+
+async def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, trainer = _workout_app(monkeypatch, Workout("W", (Steady(60, Watts(200)),)))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _text(app, "#workout-clock") == "0:01 / 1:00")
+        await pilot.press("r", *"40", "enter", "up")
+        await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 41%"))
+        assert _text(app, "#target").startswith("200 W · 0:5")  # the workout keeps running, as guidance
+        assert _resistance_targets(trainer) == [80, 82]
+        assert not _text(app, "#workout-clock").endswith("paused")
+        await pilot.press("e")
+        assert not app.query_one(tui.TargetInput).display  # no watts to type
+        await _until(pilot, lambda: _power_targets(trainer) == [200, 200])
+        await pilot.press("up", "up")
+        await _until(pilot, lambda: _power_targets(trainer)[-1] == 204)
+        assert _text(app, "#workout-clock").endswith(" · intensity 102%")
+        await pilot.press("q")
+
+
+async def test_target_w_turns_green_in_target_and_has_no_colour_in_a_free_ride_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(workout_ride, "IN_TARGET_WINDOW_S", 0.3)
+    app, _ = _workout_app(monkeypatch, Workout("W", (Steady(3, Watts(200)), FreeRide(30))))
+    async with app.run_test() as pilot:
+        assert not app.query_one("#workout-target").has_class("in-target")  # the trainer starts at 120 W
+        await _until(pilot, lambda: app.query_one("#workout-target").has_class("in-target"))
+        assert _digits(app, "workout-target") == "200"
+        await _until(pilot, lambda: _digits(app, "workout-target") == "--")
+        assert not app.query_one("#workout-target").has_class("in-target")
+        await pilot.press("q")
+
+
+async def test_without_a_workout_there_is_no_target_w_or_workout_clock() -> None:
+    app = RideApp({Source.TRAINER: Recorder().connect})
+    async with app.run_test():
+        assert not app.query_one("#workout-target").display
+        assert not app.query_one("#workout-clock").display
+
+
+async def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
+    trainer = Recorder(erg=False)
+    app = RideApp({Source.TRAINER: trainer.connect}, Workout("W", (Steady(60, Watts(200)),)))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 0%"))
+        assert any("no ERG" in str(notice.message) for notice in app._notifications)
+        await pilot.press("e", "up")
+        await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 1%"))
+        assert _power_targets(trainer) == []
         await pilot.press("q")

@@ -22,6 +22,7 @@ uv run trainer_app --power             # also use the first power meter found
 uv run trainer_app --power Assioma     # or the one with this in its name
 uv run trainer_app --power-address <MAC>  # or connect to it directly
 uv run trainer_app --demo --hr --power # simulated trainer, strap and power meter
+uv run trainer_app --workout threshold.txt  # ride a workout (see Workouts below)
 ```
 
 A heart-rate strap's reading replaces the trainer's. If the strap sends nothing for 3 s, the app shows the trainer's
@@ -73,6 +74,59 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 The Devices pane shows each device and where its connection stands, with the strap's battery level when it reports
 one. If the trainer drops, the app reconnects and restores your target.
 
+## Workouts
+
+`--workout FILE`, together with any of the device flags, rides a planned workout written in a subset of
+[intervals.icu](https://intervals.icu)'s workout text. Its name is the file's name. For example, `threshold.txt`:
+
+```text
+Warmup
+- 10m ramp 50-75%
+
+Main set 4x
+- 4m 105%
+- 3m 55%
+
+Cooldown
+- 5m 50%
+```
+
+- A line on its own (`Warmup`) is a section header: it labels the steps under it.
+- A header ending in `4x` (`Main set 4x`, or just `4x`) repeats its steps, up to the next blank line, that many times.
+- A step is `- [label] <duration> <target>`. Durations: `30s`, `5m`, `1h`, `1m30s`. Targets: `75%` (of your FTP),
+  `250w`, `ramp 50-75%`, `ramp 150-250w`, or `freeride` for no target.
+- Anything else (zones, ranges, distances, cadence, heart-rate or pace targets, repeats inside repeats) is refused,
+  naming the line. Targets in % need your FTP in the [config file](#config-file).
+
+If the file cannot be ridden, the app stops at start and says why, before connecting to anything.
+
+The workout starts in ERG: the first step's target goes to the trainer as soon as it connects. Each target goes
+through power match like any other, and ramps move the target about once a second. A `freeride` step puts the
+trainer in resistance mode at your last resistance (0% if you set none), and goes back to ERG after it. A trainer
+that takes no power targets rides the whole workout in resistance mode, with a notice saying so.
+
+The **workout clock** starts on your first pedal stroke. It pauses by itself 3 s after your cadence drops under
+20 rpm, and runs again when you pedal. The trainer keeps its target while the clock is paused.
+
+| Key, during a workout | |
+|---|---|
+| up / down | ERG: intensity +-1% (50-150%, 100% at every start), which scales every target. In resistance mode or a `freeride` step: resistance, as without a workout |
+| `r` | resistance mode: type the percentage; the workout keeps running and shows its target as guidance |
+| `e` | back to ERG at the workout's target (nothing to type) |
+| `space` | pause or resume the workout clock |
+| `m`, `q` | as without a workout |
+
+There is no key to skip a step: it is too easy to press by mistake.
+
+The Target line becomes the workout line, for example
+`Main set 2/4 · 262 W (105%) · 2:13 left · next 3:00 at 138 W` (the % FTP is shown when your FTP is set), with
+` · resistance 40%` added in resistance mode. Under it: elapsed / total time, `paused` while the clock is
+paused, and the intensity when it is not 100%. TARGET W, next to POWER, is the current target, in green while you are
+in target: the last 3 s of the power shown average within 5% of it.
+
+At the end the trainer keeps the last target, the line reads `Workout done`, and you are back in manual control:
+up and down are +-5 W in ERG again. The ride is not recorded.
+
 ## Develop
 
 ```sh
@@ -84,7 +138,8 @@ uv run pytest && uv run mypy src tests && uv run ruff check src tests
 describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to read it),
 `config.py` finds and reads the config file (pure, tested), `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
 trainer's and the power meter's power (pure, tested), `workout.py` is the workout model and where the rider is in it at
-any time, `intervals_text.py` reads intervals.icu's workout text into it (both pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,
+any time, `intervals_text.py` reads intervals.icu's workout text into it, `workout_ride.py` rides one: the workout clock,
+intensity and what the trainer should be doing (all three pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,
 and `simulator.py` holds the pretend devices behind `--demo`.
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".
