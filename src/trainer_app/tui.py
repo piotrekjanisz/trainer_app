@@ -253,7 +253,7 @@ class RideApp(App[None]):
         self._wake = asyncio.Event()  # the trainer may have a new target to take on
         self._shown_text: dict[str, str] = {}
         self._shown_graph: tuple[float, ...] = ()
-        self._riding: Worker[Never] | None = None  # the rig, keeping its devices connected
+        self._rig_worker: Worker[Never] | None = None  # runs the rig, which keeps its devices connected
 
     def compose(self) -> ComposeResult:
         yield DevicePane()
@@ -281,7 +281,7 @@ class RideApp(App[None]):
         self.set_interval(MATCH_PERIOD_S, self._tick)
         clocks = self._ride_screen.query_one("#workout-clocks")
         clocks.set_interval(CLOCK_PERIOD_S, self._show_clocks)  # stops with its widgets
-        self._riding = self.run_worker(self._rig.run(swaps=self._control, listener=self, sessions=self))
+        self._rig_worker = self.run_worker(self._rig.run(swaps=self._control, listener=self, sessions=self))
         if Source.TRAINER not in self._rig.chosen:
             self.action_pick_devices()
 
@@ -291,7 +291,11 @@ class RideApp(App[None]):
         return self.screen_stack[0]
 
     def rig_changed(self) -> None:
-        """A device's status changed, or a device was swapped: a new trainer may have to be sent the target."""
+        """Shows the devices again, and wakes the trainer on every call, since a swap is not told apart.
+
+        After a swap, power match may have started afresh, so the target sent may change. After a mere status change
+        the trainer finds nothing new to send, so the wake costs no write.
+        """
         self._show_devices()
         self._changed()
 
@@ -312,10 +316,10 @@ class RideApp(App[None]):
 
     async def action_quit(self) -> None:
         """Disconnects before exiting, so the devices are free for the next app."""
-        if self._riding is not None:
-            self._riding.cancel()
+        if self._rig_worker is not None:
+            self._rig_worker.cancel()
             try:
-                await self._riding.wait()
+                await self._rig_worker.wait()
             except WorkerCancelled:
                 pass
         self.exit()

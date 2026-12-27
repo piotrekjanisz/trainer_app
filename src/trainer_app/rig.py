@@ -17,16 +17,25 @@ RETRY_DELAY_S = 3.0
 
 
 class SwapListener(Protocol):
+    """Told when the device of a kind is swapped: the ride decides what a swap resets, the rig only when it happens."""
+
     def device_swapped(self, source: Source) -> None:
         """The old device of this kind is no longer used, and the new one, if any, is not yet looked for."""
 
 
 class RigListener(Protocol):
+    """Told whenever the statuses may read differently, to show them again."""
+
     def rig_changed(self) -> None:
-        """A status changed, or a device was swapped."""
+        """Called on every status change of any device, and after every swap, once `device_swapped` has been called.
+
+        The two are not told apart: a listener that must act on a swap does so on every call.
+        """
 
 
 class Sessions(Protocol):
+    """What the ride does with each device while it is connected; the rig knows nothing of it."""
+
     def session(self, source: Source) -> Session:
         """How to use a connected device of this kind."""
 
@@ -41,9 +50,13 @@ class Rig:
     """Picks change it one at a time, in the order they were made, while `run` keeps its devices connected."""
 
     def __init__(
-        self, first: Mapping[Source, Connector], chosen: Mapping[Source, KnownDevice], remembering: _Remembering | None
+        self,
+        connect_at_start: Mapping[Source, Connector],
+        chosen: Mapping[Source, KnownDevice],
+        remembering: _Remembering | None,
     ) -> None:
-        self._first = dict(first)
+        """`connect_at_start` connects to the devices in use when the ride starts, one per kind."""
+        self._connect_at_start = dict(connect_at_start)
         self._chosen = dict(chosen)
         self._remembering = remembering
         self._statuses: dict[Source, Status] = {}
@@ -53,8 +66,8 @@ class Rig:
     def remembered(cls, path: Path, connect: Callable[[Source, str], Connector]) -> Rig:
         """The devices remembered in `path`, connected to by `connect(source, address)`; picks are remembered there."""
         chosen = remembered.load(path)
-        first = {source: connect(source, device.address) for source, device in chosen.items()}
-        return cls(first, chosen, _Remembering(path, connect))
+        connect_at_start = {source: connect(source, device.address) for source, device in chosen.items()}
+        return cls(connect_at_start, chosen, _Remembering(path, connect))
 
     @classmethod
     def fixed(cls, connectors: Mapping[Source, Connector]) -> Rig:
@@ -63,6 +76,7 @@ class Rig:
 
     @property
     def can_choose(self) -> bool:
+        """Whether picks are taken: not for devices given up front."""
         return self._remembering is not None
 
     @property
@@ -72,6 +86,7 @@ class Rig:
 
     @property
     def statuses(self) -> Mapping[Source, Status]:
+        """Where each device's connection stands, once `run` has started; a trainer missing from it is not chosen."""
         return self._statuses
 
     def choose(self, source: Source, device: KnownDevice | None) -> Notice | None:
@@ -108,7 +123,7 @@ class Rig:
                     stay_connected(connector, sessions.session(source), __report, retry_delay_s=RETRY_DELAY_S)
                 )
 
-            for source, connector in self._first.items():
+            for source, connector in self._connect_at_start.items():
                 __connect(source, connector)
             while True:
                 source, device = await self._picks.get()
