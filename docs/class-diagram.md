@@ -1,13 +1,14 @@
 # Class diagram
 
-- **UI**: the screen and its widgets, and what it needs to choose devices (`tui.py`)
+- **UI**: the screen and its widgets (`tui.py`)
 - **Core**: what the rider can ask for, which source each metric shows, power match, workouts and riding them, riding
   as a whole (what the trainer is sent and what the screen shows), and the device picker's rows, independent of screen
   and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `workout.py`, `intervals_text.py`, `workout_ride.py`,
   `ride_control.py`, `picker.py`)
-- **DeviceConnection**: what each device is, which ones are remembered, keeping each device connected, the FTMS, Heart
-  Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `remembered.py`,
-  `link.py`, `bluetooth.py`, `trainer.py`,
+- **DeviceConnection**: what each device is, the rig (the devices in use, swapped one pick at a time), which ones are
+  remembered, keeping each device connected, the FTMS, Heart
+  Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
+  `remembered.py`, `link.py`, `bluetooth.py`, `trainer.py`,
   `strap.py`, `power_meter.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
   library)
 
@@ -19,6 +20,8 @@ the trainer (`TRAINER`) and one `Sensor` per sensor (`SENSORS`); `DEVICES` has t
 classDiagram
     namespace UI {
         class RideApp {
+            +rig_changed()
+            +session(source) Session
             -use_trainer(client, describe)
             -use_sensor(source, sensor) Session
             -tick()
@@ -29,11 +32,6 @@ classDiagram
         }
         class DevicePicker {
             +show_rows()
-        }
-        class Choosing {
-            +Path remembered
-            +connect(source, address) Connector
-            +scan(seen)
         }
         class Metric {
             +show(value)
@@ -150,6 +148,15 @@ classDiagram
         }
     }
     namespace DeviceConnection {
+        class Rig {
+            +remembered(path, connect)$ Rig
+            +fixed(connectors)$ Rig
+            +can_choose
+            +chosen
+            +statuses
+            +choose(source, device) Notice | None
+            +run(swaps, listener, sessions)
+        }
         class Device {
             +label
             +kind
@@ -231,8 +238,12 @@ classDiagram
 
     RideApp *-- DevicePane
     RideApp *-- "0..1" DevicePicker : while choosing
-    RideApp --> "0..1" Choosing : without --demo
-    RideApp --> KnownDevice : remembered, by Source
+    RideApp --> Rig : runs, as its listener and sessions
+    DevicePicker --> Rig : chooses in
+    Rig --> KnownDevice : chosen, by Source
+    Rig ..> RideControl : device_swapped
+    Rig ..> stay_connected : one per device
+    Rig --> Status : by Source
     DevicePicker ..> Row : one per device, from section()
     DevicePicker ..> Advertisement : seen by the scan
     Row --> "0..1" KnownDevice
@@ -257,7 +268,6 @@ classDiagram
     PowerMatch ..> Correction : reading
     Correction --> Level
     RideControl --> Mode : wanted, confirmed, sent
-    RideApp ..> stay_connected : one per device
     RideApp ..> Trainer : creates per connection
     RideApp ..> Sensor : reads per connection
     DevicePane ..> Status

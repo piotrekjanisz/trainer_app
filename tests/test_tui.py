@@ -6,16 +6,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from fakes import Nearby, strap_ad, trainer_ad
 from textual.pilot import Pilot
 from textual.widgets import Digits, Label, OptionList, Sparkline
 
-from trainer_app import cps, ftms, hrs, power_match, readings, remembered, simulator, tui, workout_ride
-from trainer_app.bluetooth import Connector, DeviceNotFound, GattClient
-from trainer_app.picker import Advertisement
+from trainer_app import ftms, power_match, readings, remembered, rig, simulator, tui, workout_ride
+from trainer_app.bluetooth import GattClient
 from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
+from trainer_app.rig import Rig
 from trainer_app.simulator import Demo, SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
-from trainer_app.tui import Choosing, DevicePicker, RideApp
+from trainer_app.tui import DevicePicker, RideApp
 from trainer_app.workout import FreeRide, Steady, Watts, Workout
 
 
@@ -71,7 +72,7 @@ def _text(app: RideApp, selector: str) -> str:
 
 async def test_typing_a_target_then_nudging() -> None:
     recorder = Recorder()
-    app = RideApp({Source.TRAINER: recorder.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: recorder.connect}))
     async with app.run_test() as pilot:
         await pilot.press("e", "2", "0", "0", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
@@ -86,7 +87,7 @@ async def test_typing_a_target_then_nudging() -> None:
 
 async def test_letters_and_escape_in_the_entry_change_nothing() -> None:
     recorder = Recorder()
-    app = RideApp({Source.TRAINER: recorder.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: recorder.connect}))
     async with app.run_test() as pilot:
         await pilot.press("e", "2", "q", "r", "escape")
         await pilot.pause()
@@ -97,9 +98,9 @@ async def test_letters_and_escape_in_the_entry_change_nothing() -> None:
 
 
 async def test_reconnects_and_restores_the_target(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tui, "RETRY_DELAY_S", 0.01)
+    monkeypatch.setattr(rig, "RETRY_DELAY_S", 0.01)
     recorder = Recorder()
-    app = RideApp({Source.TRAINER: recorder.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: recorder.connect}))
     async with app.run_test() as pilot:
         await pilot.press("e", *"200", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
@@ -111,7 +112,7 @@ async def test_reconnects_and_restores_the_target(monkeypatch: pytest.MonkeyPatc
 
 async def test_device_pane_lists_the_trainer_only_while_connected() -> None:
     recorder = Recorder()
-    app = RideApp({Source.TRAINER: recorder.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: recorder.connect}))
     async with app.run_test() as pilot:
         await _until(
             pilot,
@@ -126,7 +127,7 @@ async def test_device_pane_lists_the_trainer_only_while_connected() -> None:
 
 async def test_quit_disconnects() -> None:
     recorder = Recorder()
-    app = RideApp({Source.TRAINER: recorder.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: recorder.connect}))
     async with app.run_test() as pilot:
         await _until(pilot, lambda: _text(app, "DevicePane Label").startswith("●"))
         await pilot.press("q")
@@ -136,7 +137,7 @@ async def test_quit_disconnects() -> None:
 
 async def test_shows_live_data(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.01)
-    app = RideApp({Source.TRAINER: Demo().trainer})
+    app = RideApp(Rig.fixed({Source.TRAINER: Demo().trainer}))
     async with app.run_test() as pilot:
         await _until(pilot, lambda: app.query_one("#power Digits", Digits).value != "--")
         assert app.query_one("#heart-rate Digits", Digits).value != "--"
@@ -166,10 +167,10 @@ async def test_a_dropped_strap_falls_back_to_the_trainer_heart_rate_and_leaves_t
 ) -> None:
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
     monkeypatch.setattr(readings, "STALE_AFTER_S", 0.2)
-    monkeypatch.setattr(tui, "RETRY_DELAY_S", 1.0)
+    monkeypatch.setattr(rig, "RETRY_DELAY_S", 1.0)
     trainer = Recorder()
     strap = StrapRecorder(heart_rate=151)
-    app = RideApp({Source.TRAINER: trainer.connect, Source.HEART_RATE_STRAP: strap.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: trainer.connect, Source.HEART_RATE_STRAP: strap.connect}))
     async with app.run_test() as pilot:
         await pilot.press("e", *"200", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
@@ -211,9 +212,9 @@ async def test_the_power_meter_drives_power_and_cadence_and_the_trainer_power_sh
 ) -> None:
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
     monkeypatch.setattr(readings, "STALE_AFTER_S", 0.2)
-    monkeypatch.setattr(tui, "RETRY_DELAY_S", 1.0)
+    monkeypatch.setattr(rig, "RETRY_DELAY_S", 1.0)
     power_meter = PowerMeterRecorder(power_w=231, cadence_rpm=70)
-    app = RideApp({Source.TRAINER: Recorder().connect, Source.POWER_METER: power_meter.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: Recorder().connect, Source.POWER_METER: power_meter.connect}))
     async with app.run_test() as pilot:
         assert not app.query_one("#trainer-power").display
         await _until(pilot, lambda: (_digits(app, "power"), _digits(app, "cadence")) == ("231", "70"))
@@ -232,10 +233,10 @@ async def test_the_power_graph_follows_the_power_meter_while_the_trainer_is_away
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
-    monkeypatch.setattr(tui, "RETRY_DELAY_S", 60.0)
+    monkeypatch.setattr(rig, "RETRY_DELAY_S", 60.0)
     trainer = Recorder()
     power_meter = PowerMeterRecorder(power_w=231, cadence_rpm=70)
-    app = RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect}))
     async with app.run_test() as pilot:
         await _until(pilot, lambda: _digits(app, "power") == "231")
         trainer.drop()
@@ -279,7 +280,7 @@ def _matching_app(monkeypatch: pytest.MonkeyPatch, share: float) -> tuple[RideAp
     _fast_power_match(monkeypatch)
     trainer = Recorder()
     power_meter = BiasedPowerMeter(trainer, share)
-    return RideApp({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect}), trainer
+    return RideApp(Rig.fixed({Source.TRAINER: trainer.connect, Source.POWER_METER: power_meter.connect})), trainer
 
 
 def _power_targets(recorder: Recorder) -> list[int]:
@@ -321,7 +322,7 @@ def _workout_app(monkeypatch: pytest.MonkeyPatch, workout: Workout) -> tuple[Rid
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
     monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
     trainer = Recorder()
-    return RideApp({Source.TRAINER: trainer.connect}, workout), trainer
+    return RideApp(Rig.fixed({Source.TRAINER: trainer.connect}), workout=workout), trainer
 
 
 async def test_space_pauses_the_workout_clock_and_the_trainer_keeps_its_target(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -397,7 +398,7 @@ async def test_the_workout_clocks_count_the_interval_down_and_the_workout_up_and
 
 async def test_the_workout_clock_ticks_once_a_second_without_skipping_a_second() -> None:
     """At the app's own pace: a once-a-second redraw in step with the clock's seconds would skip and repeat them."""
-    app = RideApp({Source.TRAINER: Recorder().connect}, Workout("W", (Steady(600, Watts(200)),)))
+    app = RideApp(Rig.fixed({Source.TRAINER: Recorder().connect}), workout=Workout("W", (Steady(600, Watts(200)),)))
     async with app.run_test() as pilot:
         await _until(pilot, lambda: _digits(app, "elapsed") == "0:01")
         changes = [(time.monotonic(), "0:01")]
@@ -411,7 +412,7 @@ async def test_the_workout_clock_ticks_once_a_second_without_skipping_a_second()
 
 
 async def test_without_a_workout_there_is_no_target_w_or_workout_clocks() -> None:
-    app = RideApp({Source.TRAINER: Recorder().connect})
+    app = RideApp(Rig.fixed({Source.TRAINER: Recorder().connect}))
     async with app.run_test():
         assert not app.query_one("#workout-target").display
         assert not app.query_one("#workout-clocks").display
@@ -424,7 +425,7 @@ async def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
     monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
     trainer = Recorder(erg=False)
-    app = RideApp({Source.TRAINER: trainer.connect}, Workout("W", (Steady(60, Watts(200)),)))
+    app = RideApp(Rig.fixed({Source.TRAINER: trainer.connect}), workout=Workout("W", (Steady(60, Watts(200)),)))
     async with app.run_test() as pilot:
         await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 0%"))
         assert any("no ERG" in str(notice.message) for notice in app._notifications)
@@ -432,50 +433,6 @@ async def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying
         await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 1%"))
         assert _power_targets(trainer) == []
         await pilot.press("q")
-
-
-class Nearby:
-    """Bluetooth for the device picker: devices around to scan for and connect to by address."""
-
-    def __init__(self, *devices: tuple[Advertisement, Connector]) -> None:
-        self._devices = devices
-        self.scanning = False
-        self.connected: list[tuple[Source, str]] = []
-
-    @asynccontextmanager
-    async def scan(self, seen: Callable[[Advertisement], None]) -> AsyncIterator[None]:
-        self.scanning = True
-        try:
-            for advertisement, _ in self._devices:
-                seen(advertisement)
-            yield
-        finally:
-            self.scanning = False
-
-    def connect(self, source: Source, address: str) -> Connector:
-        @asynccontextmanager
-        async def __connect(on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
-            self.connected.append((source, address))
-            for advertisement, connector in self._devices:
-                if advertisement.address == address:
-                    async with connector(on_disconnect) as client:
-                        yield client
-                    return
-            raise DeviceNotFound(f"{address} is not around")
-
-        return __connect
-
-
-def _trainer_ad(address: str, name: str) -> Advertisement:
-    return Advertisement(address, name, -60, frozenset({ftms.FTMS_SERVICE}))
-
-
-def _strap_ad(address: str, name: str) -> Advertisement:
-    return Advertisement(address, name, -55, frozenset({hrs.HEART_RATE_SERVICE}))
-
-
-def _meter_ad(address: str, name: str) -> Advertisement:
-    return Advertisement(address, name, -65, frozenset({cps.CYCLING_POWER_SERVICE}))
 
 
 def _picker_lines(app: RideApp) -> list[str]:
@@ -493,9 +450,9 @@ async def test_without_a_remembered_trainer_the_picker_opens_and_the_trainer_pic
 ) -> None:
     path = tmp_path / "devices.json"
     nearby = Nearby(
-        (_trainer_ad("AA:01", "SUITO 123"), Recorder().connect), (_strap_ad("BB:01", "Polar H10"), Demo().strap)
+        (trainer_ad("AA:01", "SUITO 123"), Recorder().connect), (strap_ad("BB:01", "Polar H10"), Demo().strap)
     )
-    app = RideApp(Choosing(path, nearby.connect, nearby.scan))
+    app = RideApp(Rig.remembered(path, nearby.connect), nearby.scan)
     async with app.run_test() as pilot:
         await _until(pilot, lambda: isinstance(app.screen, DevicePicker) and len(_picker_lines(app)) == 7)
         assert _picker_lines(app) == [
@@ -520,8 +477,8 @@ async def test_without_a_remembered_trainer_the_picker_opens_and_the_trainer_pic
 async def test_escape_on_the_first_picker_leaves_the_trainer_not_chosen_until_d_opens_the_picker_again(
     tmp_path: Path,
 ) -> None:
-    nearby = Nearby((_trainer_ad("AA:01", "SUITO 123"), Recorder().connect))
-    app = RideApp(Choosing(tmp_path / "devices.json", nearby.connect, nearby.scan))
+    nearby = Nearby((trainer_ad("AA:01", "SUITO 123"), Recorder().connect))
+    app = RideApp(Rig.remembered(tmp_path / "devices.json", nearby.connect), nearby.scan)
     async with app.run_test() as pilot:
         await _until(pilot, lambda: isinstance(app.screen, DevicePicker))
         await pilot.press("escape")
@@ -534,35 +491,12 @@ async def test_escape_on_the_first_picker_leaves_the_trainer_not_chosen_until_d_
     assert not (tmp_path / "devices.json").exists()
 
 
-async def test_remembered_devices_are_connected_by_address_and_one_not_around_is_retried(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(tui, "RETRY_DELAY_S", 0.01)
-    path = tmp_path / "devices.json"
-    remembered.save(
-        path, {Source.TRAINER: KnownDevice("AA:01", "SUITO 123"), Source.HEART_RATE_STRAP: KnownDevice("BB:09", "Old")}
-    )
-    nearby = Nearby(
-        (_trainer_ad("AA:02", "KICKR CORE"), Recorder().connect),
-        (_trainer_ad("AA:01", "SUITO 123"), Recorder().connect),
-        (_strap_ad("BB:01", "Polar H10"), Demo().strap),
-    )
-    app = RideApp(Choosing(path, nearby.connect, nearby.scan))
-    async with app.run_test() as pilot:
-        await _until(pilot, lambda: nearby.connected.count((Source.HEART_RATE_STRAP, "BB:09")) >= 2)
-        assert not isinstance(app.screen, DevicePicker)
-        assert not nearby.scanning
-        assert nearby.connected.count((Source.TRAINER, "AA:01")) == 1
-        assert {address for _, address in nearby.connected} == {"AA:01", "BB:09"}
-        assert _text(app, "DevicePane Label").startswith("● Trainer  Simulated trainer")
-
-
 async def test_d_mid_ride_picks_another_trainer_which_takes_the_target_without_a_restart(tmp_path: Path) -> None:
     path = tmp_path / "devices.json"
     remembered.save(path, {Source.TRAINER: KnownDevice("AA:01", "SUITO 123")})
     old, new = Recorder(), Recorder()
-    nearby = Nearby((_trainer_ad("AA:01", "SUITO 123"), old.connect), (_trainer_ad("AA:02", "KICKR CORE"), new.connect))
-    app = RideApp(Choosing(path, nearby.connect, nearby.scan))
+    nearby = Nearby((trainer_ad("AA:01", "SUITO 123"), old.connect), (trainer_ad("AA:02", "KICKR CORE"), new.connect))
+    app = RideApp(Rig.remembered(path, nearby.connect), nearby.scan)
     async with app.run_test() as pilot:
         await pilot.press("e", *"200", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
@@ -579,55 +513,11 @@ async def test_d_mid_ride_picks_another_trainer_which_takes_the_target_without_a
         assert _ride_text(app, "#target") == "Target: ERG 200 W"
 
 
-async def test_none_disconnects_a_sensor_and_forgets_it(tmp_path: Path) -> None:
-    path = tmp_path / "devices.json"
-    trainer = KnownDevice("AA:01", "SUITO 123")
-    remembered.save(path, {Source.TRAINER: trainer, Source.HEART_RATE_STRAP: KnownDevice("BB:01", "Polar H10")})
-    nearby = Nearby(
-        (_trainer_ad("AA:01", "SUITO 123"), Recorder().connect), (_strap_ad("BB:01", "Polar H10"), Demo().strap)
-    )
-    app = RideApp(Choosing(path, nearby.connect, nearby.scan))
-    async with app.run_test() as pilot:
-        await _until(pilot, lambda: "● Heart rate  Simulated strap" in _text(app, "DevicePane Label"))
-        await pilot.press("d")
-        await _until(
-            pilot, lambda: isinstance(app.screen, DevicePicker) and "  Polar H10  in use" in _picker_lines(app)
-        )
-        await pilot.press("down", "down", "enter")  # past the strap to its None
-        await _until(pilot, lambda: "Heart rate" not in _ride_text(app, "DevicePane Label"))
-        assert remembered.load(path) == {Source.TRAINER: trainer}
-        assert _picker_lines(app)[2:4] == ["Heart rate", "  Polar H10  -55 dBm"]
-
-
-async def test_another_power_meter_starts_power_match_afresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _fast_power_match(monkeypatch)
-    trainer = Recorder()
-    path = tmp_path / "devices.json"
-    remembered.save(
-        path, {Source.TRAINER: KnownDevice("AA:01", "SUITO 123"), Source.POWER_METER: KnownDevice("CC:01", "Low")}
-    )
-    nearby = Nearby(
-        (_trainer_ad("AA:01", "SUITO 123"), trainer.connect),
-        (_meter_ad("CC:01", "Low"), BiasedPowerMeter(trainer, 0.9).connect),
-        (_meter_ad("CC:02", "True"), BiasedPowerMeter(trainer, 1.0).connect),
-    )
-    app = RideApp(Choosing(path, nearby.connect, nearby.scan))
-    async with app.run_test() as pilot:
-        await pilot.press("e", *"200", "enter")
-        await _until(pilot, lambda: _power_targets(trainer)[-1] > 215)  # 200 / 0.9 = 222
-        await pilot.press("d")
-        await _until(pilot, lambda: isinstance(app.screen, DevicePicker) and "  True  -65 dBm" in _picker_lines(app))
-        before = len(_power_targets(trainer))
-        await pilot.press("down", "down", "down", "enter")  # past the strap's None and the meter in use
-        await _until(pilot, lambda: 200 in _power_targets(trainer)[before:])  # then learning afresh
-        await pilot.press("q")
-
-
 async def test_the_workout_clock_keeps_going_while_the_picker_is_open(tmp_path: Path) -> None:
     path = tmp_path / "devices.json"
     remembered.save(path, {Source.TRAINER: KnownDevice("AA:01", "SUITO 123")})
-    nearby = Nearby((_trainer_ad("AA:01", "SUITO 123"), Recorder().connect))
-    app = RideApp(Choosing(path, nearby.connect, nearby.scan), Workout("W", (Steady(600, Watts(200)),)))
+    nearby = Nearby((trainer_ad("AA:01", "SUITO 123"), Recorder().connect))
+    app = RideApp(Rig.remembered(path, nearby.connect), nearby.scan, workout=Workout("W", (Steady(600, Watts(200)),)))
     async with app.run_test() as pilot:
         await _until(pilot, lambda: _digits(app, "elapsed") == "0:01")
         await pilot.press("d")
@@ -638,7 +528,7 @@ async def test_the_workout_clock_keeps_going_while_the_picker_is_open(tmp_path: 
 
 
 async def test_with_devices_given_up_front_there_is_no_picker() -> None:
-    app = RideApp({Source.TRAINER: Demo().trainer})
+    app = RideApp(Rig.fixed({Source.TRAINER: Demo().trainer}))
     async with app.run_test() as pilot:
         await pilot.press("d")
         await pilot.pause()
