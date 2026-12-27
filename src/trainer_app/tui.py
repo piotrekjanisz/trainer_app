@@ -23,7 +23,7 @@ from trainer_app.power_match import Correction, Learning, Level, PowerMatch
 from trainer_app.readings import Readings, Sample, Source
 from trainer_app.trainer import Trainer
 from trainer_app.workout import Workout
-from trainer_app.workout_ride import WorkoutRide
+from trainer_app.workout_ride import WorkoutRide, clock
 
 RETRY_DELAY_S = 3.0
 REDRAW_PERIOD_S = 1.0  # so a reading that goes stale is replaced even when nothing new arrives
@@ -117,16 +117,18 @@ class RideApp(App[None]):
     DevicePane { height: auto; padding: 0 1; border: round $primary; }
     DevicePane Label { width: 100%; }
     #metrics { height: 6; margin-top: 1; }
+    #workout-clocks { height: 5; }
     Metric { width: 1fr; height: auto; align-horizontal: center; }
     Metric Label, Metric Digits { width: 100%; text-align: center; }
     Metric Label { color: $text-muted; }
     #power Digits { color: $accent; }
     #trainer-power, #match, #workout-target { display: none; }
     #workout-target.in-target Digits { color: $success; }
+    #interval-left.ending Digits { color: $warning; }
     #match.warning Digits { color: $warning; }
     #match.error Digits { color: $error; }
     #target { width: 100%; text-align: center; text-style: bold; }
-    #workout-clock { width: 100%; text-align: center; color: $text-muted; }
+    #workout-state { width: 100%; text-align: center; color: $text-muted; }
     TargetInput { display: none; width: 30; margin: 0 1; }
     Sparkline { height: 1fr; min-height: 2; max-height: 10; margin: 1; }
     """
@@ -172,8 +174,12 @@ class RideApp(App[None]):
             yield Metric("CADENCE RPM", "{:.0f}", id="cadence")
             yield Metric("SPEED KM/H", "{:.1f}", id="speed")
             yield Metric("HEART RATE BPM", "{:.0f}", id="heart-rate")
+        with Horizontal(id="workout-clocks"):
+            yield Metric("INTERVAL LEFT", "{}", id="interval-left")
+            total = "" if self._ride is None else f" OF {clock(self._ride.duration_s)}"
+            yield Metric(f"ELAPSED{total}", "{}", id="elapsed")
         yield Label(id="target")
-        yield Label(id="workout-clock")
+        yield Label(id="workout-state")
         yield TargetInput()
         yield Sparkline(self._power)
         yield Footer()
@@ -323,12 +329,18 @@ class RideApp(App[None]):
         else:
             line = f"Target: {describe(self._wanted)}{matched}{pending}"
         self.query_one("#target", Label).update(line)
-        clock = self.query_one("#workout-clock", Label)
+        clocks = self.query_one("#workout-clocks")
+        state = self.query_one("#workout-state", Label)
         target = self.query_one("#workout-target", Metric)
-        clock.display = target.display = self._ride is not None
+        clocks.display = state.display = target.display = self._ride is not None
         if self._ride is not None:
             now = time.monotonic()
-            clock.update(self._ride.clock_line(now))
+            interval_left_s = self._ride.interval_left_s(now)
+            interval_left = self.query_one("#interval-left", Metric)
+            interval_left.show_text("--" if interval_left_s is None else clock(interval_left_s))
+            interval_left.set_class(self._ride.ending_soon(now), "ending")
+            self.query_one("#elapsed", Metric).show_text(clock(int(self._ride.elapsed_s(now))))
+            state.update(self._ride.states_line(now))
             target.show(self._ride.target_w(now))
             target.set_class(bool(self._ride.in_target(now)), "in-target")
 

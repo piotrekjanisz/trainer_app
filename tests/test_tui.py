@@ -371,14 +371,14 @@ async def test_a_workout_in_watts_steps_the_trainer_through_its_targets(monkeypa
 async def test_space_pauses_the_workout_clock_and_the_trainer_keeps_its_target(monkeypatch: pytest.MonkeyPatch) -> None:
     app, trainer = _workout_app(monkeypatch, Workout("W", (Steady(30, Watts(200)), Steady(30, Watts(300)))))
     async with app.run_test() as pilot:
-        await _until(pilot, lambda: _text(app, "#workout-clock") == "0:01 / 1:00")
+        await _until(pilot, lambda: _digits(app, "elapsed") == "0:01")
         await pilot.press("space")
-        await _until(pilot, lambda: _text(app, "#workout-clock").endswith(" · paused"))
-        paused_at = _text(app, "#workout-clock")
+        await _until(pilot, lambda: _text(app, "#workout-state") == "paused")
+        paused_at = _digits(app, "elapsed")
         await pilot.pause(1.2)
-        assert (_text(app, "#workout-clock"), _power_targets(trainer)) == (paused_at, [200])
+        assert (_digits(app, "elapsed"), _power_targets(trainer)) == (paused_at, [200])
         await pilot.press("space")
-        await _until(pilot, lambda: not _text(app, "#workout-clock").endswith(" · paused"))
+        await _until(pilot, lambda: _text(app, "#workout-state") == "")
         await pilot.press("q")
 
 
@@ -392,18 +392,19 @@ async def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_a
 ) -> None:
     app, trainer = _workout_app(monkeypatch, Workout("W", (Steady(60, Watts(200)),)))
     async with app.run_test() as pilot:
-        await _until(pilot, lambda: _text(app, "#workout-clock") == "0:01 / 1:00")
+        await _until(pilot, lambda: _digits(app, "elapsed") == "0:01")
         await pilot.press("r", *"40", "enter", "up")
         await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 41%"))
-        assert _text(app, "#target").startswith("200 W · 0:5")  # the workout keeps running, as guidance
+        assert _text(app, "#target").startswith("200 W")  # the workout keeps running, as guidance
+        assert _digits(app, "interval-left").startswith("0:5")
         assert _resistance_targets(trainer) == [80, 82]
-        assert not _text(app, "#workout-clock").endswith("paused")
+        assert _text(app, "#workout-state") == ""
         await pilot.press("e")
         assert not app.query_one(tui.TargetInput).display  # no watts to type
         await _until(pilot, lambda: _power_targets(trainer) == [200, 200])
         await pilot.press("up", "up")
         await _until(pilot, lambda: _power_targets(trainer)[-1] == 204)
-        assert _text(app, "#workout-clock").endswith(" · intensity 102%")
+        assert _text(app, "#workout-state") == "intensity 102%"
         await pilot.press("q")
 
 
@@ -421,11 +422,29 @@ async def test_target_w_turns_green_in_target_and_has_no_colour_in_a_free_ride_s
         await pilot.press("q")
 
 
-async def test_without_a_workout_there_is_no_target_w_or_workout_clock() -> None:
+async def test_the_workout_clocks_count_the_interval_down_and_the_workout_up_and_warn_of_the_next_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(workout_ride, "ENDING_SOON_S", 2)
+    app, _ = _workout_app(monkeypatch, Workout("W", (Steady(4, Watts(200)), Steady(56, Watts(300)))))
+    async with app.run_test() as pilot:
+        assert str(app.query_one("#elapsed Label", Label).render()) == "ELAPSED OF 1:00"
+        assert (_digits(app, "interval-left"), _digits(app, "elapsed")) == ("0:04", "0:00")
+        assert not app.query_one("#interval-left").has_class("ending")
+        await _until(pilot, lambda: _digits(app, "interval-left") == "0:02")
+        assert app.query_one("#interval-left").has_class("ending")
+        assert _digits(app, "elapsed") == "0:02"
+        await _until(pilot, lambda: _digits(app, "interval-left") == "0:56")
+        assert not app.query_one("#interval-left").has_class("ending")
+        await pilot.press("q")
+
+
+async def test_without_a_workout_there_is_no_target_w_or_workout_clocks() -> None:
     app = RideApp({Source.TRAINER: Recorder().connect})
     async with app.run_test():
         assert not app.query_one("#workout-target").display
-        assert not app.query_one("#workout-clock").display
+        assert not app.query_one("#workout-clocks").display
+        assert not app.query_one("#workout-state").display
 
 
 async def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying_why(
