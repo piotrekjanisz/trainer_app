@@ -49,30 +49,35 @@ class _Remembering:
 class Rig:
     """Picks change it one at a time, in the order they were made, while `run` keeps its devices connected."""
 
-    def __init__(
-        self,
-        connect_at_start: Mapping[Source, Connector],
-        chosen: Mapping[Source, KnownDevice],
-        remembering: _Remembering | None,
-    ) -> None:
-        """`connect_at_start` connects to the devices in use when the ride starts, one per kind."""
-        self._connect_at_start = dict(connect_at_start)
-        self._chosen = dict(chosen)
-        self._remembering = remembering
+    def __init__(self, devices: _Remembering | Mapping[Source, Connector]) -> None:
+        """Built with `Rig.remembered` or `Rig.fixed`.
+
+        A remembered rig connects at start to exactly the devices it has chosen, so every chosen device has a status
+        once `run` starts.
+        """
+        self._remembering: _Remembering | None
+        if isinstance(devices, _Remembering):
+            self._remembering = devices
+            self._chosen = remembered.load(devices.path)
+            self._connect_at_start = {
+                source: devices.connect(source, device.address) for source, device in self._chosen.items()
+            }
+        else:
+            self._remembering = None
+            self._chosen = {}
+            self._connect_at_start = dict(devices)
         self._statuses: dict[Source, Status] = {}
         self._picks: asyncio.Queue[tuple[Source, KnownDevice | None]] = asyncio.Queue()
 
     @classmethod
     def remembered(cls, path: Path, connect: Callable[[Source, str], Connector]) -> Rig:
         """The devices remembered in `path`, connected to by `connect(source, address)`; picks are remembered there."""
-        chosen = remembered.load(path)
-        connect_at_start = {source: connect(source, device.address) for source, device in chosen.items()}
-        return cls(connect_at_start, chosen, _Remembering(path, connect))
+        return cls(_Remembering(path, connect))
 
     @classmethod
     def fixed(cls, connectors: Mapping[Source, Connector]) -> Rig:
         """These devices for the whole ride, such as the demo's: nothing is read or remembered, and nothing picked."""
-        return cls(connectors, {}, None)
+        return cls(connectors)
 
     @property
     def can_choose(self) -> bool:
