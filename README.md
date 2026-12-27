@@ -119,9 +119,10 @@ it), and also resumes a clock that paused by itself. The trainer keeps its targe
 
 There is no key to skip a step: it is too easy to press by mistake.
 
-The Target line becomes the workout line, for example
-`Main set 2/4 · 262 W (105%) · 2:13 left · next 3:00 at 138 W` (the % FTP is shown when your FTP is set), with
-` · resistance 40%` added in resistance mode. Under it: elapsed / total time, `paused` while the clock is
+Under the metrics, two large clocks: INTERVAL LEFT counts down the current step, and takes the warning colour in its last 10 s so
+the next step does not catch you out; ELAPSED counts the workout clock up, with the workout's total in its label. The
+Target line becomes the workout line, for example `Main set 2/4 · 262 W (105%) · next 3:00 at 138 W` (the % FTP is
+shown when your FTP is set), with ` · resistance 40%` added in resistance mode. Under it: `paused` while the clock is
 paused, and the intensity when it is not 100%. TARGET W, next to POWER, is the current target, in green while you are
 in target: the last 3 s of the power shown average within 5% of it.
 

@@ -16,6 +16,7 @@ MAX_INTENSITY_PERCENT = 150
 IN_TARGET_WINDOW_S = 3.0
 IN_TARGET_MARGIN = 0.05
 PAUSE_AFTER_S = 3.0  # without pedalling, the clock stops this long after the last pedal stroke
+ENDING_SOON_S = 10  # the interval clock warns of the next step this long before it
 
 
 class WorkoutRide:
@@ -121,7 +122,7 @@ class WorkoutRide:
         return Erg(target_w)
 
     def line(self, at: float) -> str:
-        """Where the rider is in the workout, for example `Main set 2/4 · 250 W (105%) · 2:13 left · next 3:00 at 130 W`."""
+        """Where the rider is in the workout, for example `Main set 2/4 · 250 W (105%) · next 3:00 at 130 W`."""
         moment = self._workout.at(self.elapsed_s(at))
         if moment is None:
             return "Workout done"
@@ -137,14 +138,28 @@ class WorkoutRide:
                 target = self._watts(self.target_w(at))
             case FreeRide():
                 target = "free ride"
-        parts = [where, target, f"{_clock(math.ceil(moment.time_left_s))} left"]
+        parts = [where, target]
         if moment.next_step is not None:
-            parts.append(f"next {_clock(moment.next_step.duration_s)} {self._describe(moment.next_step)}")
+            parts.append(f"next {clock(moment.next_step.duration_s)} {self._describe(moment.next_step)}")
         return " · ".join(part for part in parts if part)
 
-    def clock_line(self, at: float) -> str:
-        """Elapsed / total time, for example `18:47 / 43:00 · paused · intensity 99%`."""
-        parts = [f"{_clock(int(self.elapsed_s(at)))} / {_clock(self._workout.duration_s)}"]
+    def interval_left_s(self, at: float) -> int | None:
+        """Whole seconds left in the current step, rounded up; None once the workout is over."""
+        moment = self._workout.at(self.elapsed_s(at))
+        return None if moment is None else math.ceil(moment.time_left_s)
+
+    def ending_soon(self, at: float) -> bool:
+        """Whether the current step ends within ENDING_SOON_S, the last step included; paused or not."""
+        left_s = self.interval_left_s(at)
+        return left_s is not None and left_s <= ENDING_SOON_S
+
+    @property
+    def duration_s(self) -> int:
+        return self._workout.duration_s
+
+    def states_line(self, at: float) -> str:
+        """What sets the ride apart from just following the workout, for example `paused · intensity 99%`."""
+        parts = []
         if self.paused(at):
             parts.append("paused")
         if self.intensity_percent != 100:
@@ -173,7 +188,8 @@ def _w(target: Target) -> int:
     return target.watts
 
 
-def _clock(seconds: int) -> str:
+def clock(seconds: int) -> str:
+    """`m:ss`, or `h:mm:ss` from an hour."""
     minutes, seconds = divmod(seconds, 60)
     hours, minutes = divmod(minutes, 60)
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"

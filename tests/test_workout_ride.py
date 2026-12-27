@@ -3,7 +3,7 @@ import pytest
 from trainer_app.modes import Erg, Resistance
 from trainer_app.readings import Sample
 from trainer_app.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
-from trainer_app.workout_ride import WorkoutRide
+from trainer_app.workout_ride import WorkoutRide, clock
 
 PEDALLING = Sample(power_w=200, cadence_rpm=90)
 STOPPED = Sample(power_w=0, cadence_rpm=0)
@@ -117,10 +117,10 @@ THRESHOLD = Workout(
 @pytest.mark.parametrize(
     ("elapsed_s", "line"),
     [
-        (300, "Warmup · 156 W (62%) ramping to 188 W · 5:00 left · next 4:00 at 262 W"),
-        (1127, "Main set 2/4 · 262 W (105%) · 2:13 left · next 3:00 at 138 W"),
-        (2279, "Main set 4/4 · 138 W (55%) · 0:01 left · next 5:00 free ride"),
-        (2400, "free ride · 3:00 left"),
+        (300, "Warmup · 156 W (62%) ramping to 188 W · next 4:00 at 262 W"),
+        (1127, "Main set 2/4 · 262 W (105%) · next 3:00 at 138 W"),
+        (2279, "Main set 4/4 · 138 W (55%) · next 5:00 free ride"),
+        (2400, "free ride"),
     ],
 )
 def test_the_workout_line_says_where_the_rider_is_and_what_comes_next(elapsed_s: int, line: str) -> None:
@@ -133,17 +133,54 @@ def test_the_workout_line_shows_targets_at_the_intensity_and_without_ftp_in_watt
     ride = WorkoutRide(THRESHOLD)
     ride.nudge(up=True, at=0)
     _ride(ride, 0, 1127)
-    assert ride.line(1127) == "Main set 2/4 · 265 W · 2:13 left · next 3:00 at 139 W"
+    assert ride.line(1127) == "Main set 2/4 · 265 W · next 3:00 at 139 W"
 
 
-def test_the_clock_line_shows_elapsed_and_total_time_and_says_when_paused_and_the_intensity_is_not_100() -> None:
+def test_the_states_line_says_when_paused_and_the_intensity_is_not_100() -> None:
     ride = WorkoutRide(THRESHOLD)
-    assert ride.clock_line(0) == "0:00 / 43:00 · paused"
+    assert ride.states_line(0) == "paused"
     _ride(ride, 0, 1127)
-    assert ride.clock_line(1127) == "18:47 / 43:00"
+    assert ride.states_line(1127) == ""
     ride.nudge(up=False, at=1127)
     ride.toggle_pause(1127)
-    assert ride.clock_line(1130) == "18:47 / 43:00 · paused · intensity 99%"
+    assert ride.states_line(1130) == "paused · intensity 99%"
+
+
+def test_the_interval_clock_counts_down_each_step_and_the_workout_clock_up_to_its_total() -> None:
+    ride = WorkoutRide(THRESHOLD)
+    assert (ride.interval_left_s(0), ride.elapsed_s(0), ride.duration_s) == (600, 0, 2580)
+    _ride(ride, 0, 1127)
+    assert (ride.interval_left_s(1127), ride.elapsed_s(1127)) == (133, 1127)
+    _ride(ride, 1128, 2400)
+    assert ride.interval_left_s(2400) == 180  # a free-ride step counts down too
+
+
+@pytest.mark.parametrize(
+    ("elapsed_s", "ending_soon"),
+    [(589, False), (590, True), (599, True), (600, False), (2570, True)],  # 2570: the last step warns too
+)
+def test_the_interval_is_ending_soon_in_its_last_10_s(elapsed_s: int, ending_soon: bool) -> None:
+    ride = WorkoutRide(THRESHOLD)
+    _ride(ride, 0, elapsed_s)
+    assert ride.ending_soon(elapsed_s) is ending_soon
+
+
+def test_ending_soon_holds_while_paused() -> None:
+    ride = WorkoutRide(THRESHOLD)
+    _ride(ride, 0, 595)
+    ride.toggle_pause(595)
+    assert (ride.paused(700), ride.ending_soon(700)) == (True, True)
+
+
+def test_once_the_workout_is_over_there_is_no_interval_left_and_nothing_ending() -> None:
+    ride = WorkoutRide(Workout("W", (Steady(60, Watts(200)),)))
+    _ride(ride, 0, 70)
+    assert (ride.interval_left_s(70), ride.ending_soon(70)) == (None, False)
+
+
+@pytest.mark.parametrize(("seconds", "text"), [(0, "0:00"), (133, "2:13"), (2580, "43:00"), (3725, "1:02:05")])
+def test_clock_shows_minutes_and_seconds_and_hours_from_an_hour(seconds: int, text: str) -> None:
+    assert clock(seconds) == text
 
 
 def test_once_the_workout_is_over_it_wants_nothing_more_of_the_trainer_and_says_so() -> None:
