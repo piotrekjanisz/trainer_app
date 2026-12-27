@@ -8,12 +8,20 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from trainer_app import ftms
 from trainer_app.bluetooth import DeviceError, GattClient
+from trainer_app.modes import Erg, Free, Mode, Resistance, describe
 
 RESPONSE_TIMEOUT_S = 5.0
 
 
 class TrainerError(DeviceError):
     """The trainer is there but won't take targets; the message says why."""
+
+
+@dataclass(frozen=True)
+class Rejected:
+    """The trainer did not take a target; the reason is for the rider."""
+
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,27 @@ class Trainer:
         await client.start_notify(ftms.INDOOR_BIKE_DATA, __on_data)
         await trainer._take_control()
         return trainer
+
+    async def apply(self, mode: Mode) -> Mode | Rejected:
+        """Sends a target; returns the one the trainer took on, which may be clamped to its range."""
+        applied: Mode
+        match mode:
+            case Free():
+                return mode
+            case Erg(watts):
+                if self.capabilities.power is None:
+                    return Rejected("This trainer does not accept power targets (no ERG over FTMS)")
+                target, result = await self.set_power(self.capabilities.power, watts)
+                applied = Erg(target)
+            case Resistance(percent):
+                resistance = self.capabilities.resistance
+                if resistance is None:
+                    return Rejected("This trainer does not accept resistance targets over FTMS")
+                tenths, result = await self.set_resistance(resistance, percent)
+                applied = Resistance(resistance.percent_of(tenths))
+        if result is not ftms.ResultCode.SUCCESS:
+            return Rejected(f"Trainer rejected {describe(mode)}: {result.name}")
+        return applied
 
     async def set_power(self, power: ftms.PowerRange, watts: int) -> tuple[int, ftms.ResultCode]:
         target = power.clamp(watts)

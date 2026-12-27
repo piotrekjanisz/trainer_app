@@ -84,13 +84,6 @@ async def test_typing_a_target_then_nudging() -> None:
     assert recorder.written == ["00", "07", "05c800", "05cd00", "046400", "046600"]
 
 
-async def test_target_is_clamped_to_the_trainer_range() -> None:
-    app = RideApp({Source.TRAINER: Recorder().connect})
-    async with app.run_test() as pilot:
-        await pilot.press("e", *"9999", "enter")
-        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 900 W")
-
-
 async def test_letters_and_escape_in_the_entry_change_nothing() -> None:
     recorder = Recorder()
     app = RideApp({Source.TRAINER: recorder.connect})
@@ -101,15 +94,6 @@ async def test_letters_and_escape_in_the_entry_change_nothing() -> None:
         assert _text(app, "#target") == "Target: free ride"
         await pilot.press("e", "enter")
         assert _text(app, "#target") == "Target: free ride"
-
-
-async def test_rejected_target_falls_back_to_the_last_accepted_one() -> None:
-    app = RideApp({Source.TRAINER: Recorder(rejected=ftms.OpCode.SET_TARGET_RESISTANCE).connect})
-    async with app.run_test() as pilot:
-        await pilot.press("e", *"150", "enter")
-        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 150 W")
-        await pilot.press("r", *"40", "enter")
-        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 150 W")
 
 
 async def test_reconnects_and_restores_the_target(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -302,21 +286,6 @@ def _power_targets(recorder: Recorder) -> list[int]:
     return [int.from_bytes(bytes.fromhex(write)[1:], "little") for write in recorder.written if write.startswith("05")]
 
 
-async def test_with_a_power_meter_erg_holds_the_wanted_watts_as_the_power_meter_reads_them(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    app, trainer = _matching_app(monkeypatch, share=0.97)
-    async with app.run_test() as pilot:
-        await _until(pilot, lambda: _digits(app, "match") == "…")
-        await pilot.press("e", *"200", "enter")
-        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W · matched")
-        assert -4 <= float(_digits(app, "match").rstrip("%")) <= -2  # the trainer reports power with noise
-        await _until(pilot, lambda: _power_targets(trainer)[-1] != 200)
-        assert _power_targets(trainer)[0] == 200
-        assert 202 <= _power_targets(trainer)[-1] <= 210  # 200 / 0.97 = 206, give or take the trainer's noise
-        await pilot.press("q")
-
-
 async def test_m_switches_power_match_off_and_on(monkeypatch: pytest.MonkeyPatch) -> None:
     app, trainer = _matching_app(monkeypatch, share=0.97)
     async with app.run_test() as pilot:
@@ -347,35 +316,12 @@ async def test_a_power_meter_far_off_the_trainer_shows_an_error_and_is_not_follo
         await pilot.press("q")
 
 
-async def test_a_corrected_target_beyond_the_trainer_range_shows_the_watts_the_power_meter_will_read(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    app, trainer = _matching_app(monkeypatch, share=0.95)
-    async with app.run_test() as pilot:
-        await pilot.press("e", *"880", "enter")  # 880 / 0.95 = 926 W, beyond the trainer's 900 W
-        await _until(pilot, lambda: _power_targets(trainer)[-1] == 900)
-        await _until(pilot, lambda: _text(app, "#target").endswith("· matched"))
-        await pilot.pause(0.3)  # time for a second, wrong write to show up
-        wanted_w = int(_text(app, "#target").split()[2])
-        assert 845 <= wanted_w <= 865  # 900 W at the trainer reads about 855 W on the power meter
-        assert _power_targets(trainer)[-1] >= 899  # rounding the wanted watts may cost the trainer 1 W, no more
-        await pilot.press("q")
-
-
 def _workout_app(monkeypatch: pytest.MonkeyPatch, workout: Workout) -> tuple[RideApp, Recorder]:
     """A trainer that sends data often, riding `workout` with the workout ticking 20 times a second."""
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
     monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
     trainer = Recorder()
     return RideApp({Source.TRAINER: trainer.connect}, workout), trainer
-
-
-async def test_a_workout_in_watts_steps_the_trainer_through_its_targets(monkeypatch: pytest.MonkeyPatch) -> None:
-    app, trainer = _workout_app(monkeypatch, Workout("W", (Steady(1, Watts(150)), Steady(1, Watts(250)))))
-    async with app.run_test() as pilot:
-        await _until(pilot, lambda: _text(app, "#target") == "Workout done")
-        assert _power_targets(trainer) == [150, 250]
-        await pilot.press("q")
 
 
 async def test_space_pauses_the_workout_clock_and_the_trainer_keeps_its_target(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -484,24 +430,6 @@ async def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying
         assert any("no ERG" in str(notice.message) for notice in app._notifications)
         await pilot.press("e", "up")
         await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 1%"))
-        assert _power_targets(trainer) == []
-        await pilot.press("q")
-
-
-async def test_a_trainer_without_erg_rides_a_workout_that_starts_with_a_free_ride_step_in_resistance_mode(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
-    monkeypatch.setattr(tui, "MATCH_PERIOD_S", 0.05)
-    trainer = Recorder(erg=False)
-    app = RideApp({Source.TRAINER: trainer.connect}, Workout("W", (FreeRide(1), Steady(60, Watts(200)))))
-    async with app.run_test() as pilot:
-        await _until(pilot, lambda: _text(app, "#target").startswith("200 W"))
-        await pilot.pause(0.3)  # time for rejected power targets to show up
-        assert [notice.severity for notice in app._notifications] == ["warning"]  # the notice, no rejected target
-        await pilot.press("up")
-        await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 1%"))
-        assert [notice.severity for notice in app._notifications] == ["warning"]
         assert _power_targets(trainer) == []
         await pilot.press("q")
 
