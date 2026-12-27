@@ -10,12 +10,12 @@ from textual.pilot import Pilot
 from textual.widgets import Digits, Label, OptionList, Sparkline
 
 from trainer_app import cps, ftms, hrs, power_match, readings, remembered, simulator, tui, workout_ride
-from trainer_app.bluetooth import Advertisement, Connector, DeviceNotFound, GattClient
-from trainer_app.picker import Choosing
+from trainer_app.bluetooth import Connector, DeviceNotFound, GattClient
+from trainer_app.picker import Advertisement
 from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
 from trainer_app.simulator import Demo, SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
-from trainer_app.tui import DevicePicker, RideApp
+from trainer_app.tui import Choosing, DevicePicker, RideApp
 from trainer_app.workout import FreeRide, Steady, Watts, Workout
 
 

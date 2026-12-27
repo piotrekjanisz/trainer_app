@@ -15,8 +15,10 @@ class KnownDevice:
 
 
 def state_path(environ: Mapping[str, str], windows: bool) -> Path:
-    if windows:
+    if windows and "LOCALAPPDATA" in environ:
         base = Path(environ["LOCALAPPDATA"])
+    elif windows:  # LOCALAPPDATA is set on any Windows, but the app must not stop without it
+        base = Path(environ["USERPROFILE"]) / "AppData" / "Local"
     elif "XDG_STATE_HOME" in environ:
         base = Path(environ["XDG_STATE_HOME"])
     else:

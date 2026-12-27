@@ -4,6 +4,9 @@ import asyncio
 import time
 from collections import deque
 from collections.abc import Callable, Mapping
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import ClassVar
 
 from rich.text import Text
@@ -18,11 +21,11 @@ from textual.widgets.option_list import Option
 from textual.worker import Worker, WorkerCancelled
 
 from trainer_app import ftms, remembered
-from trainer_app.bluetooth import Advertisement, Connector, GattClient
+from trainer_app.bluetooth import Connector, GattClient
 from trainer_app.devices import DEVICES, SENSORS, Sensor
 from trainer_app.link import Connected, Looking, Retrying, Session, Status, stay_connected
 from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
-from trainer_app.picker import Choosing, Row, Scan, section
+from trainer_app.picker import Advertisement, Row, section
 from trainer_app.power_match import Correction, Learning, Level, PowerMatch
 from trainer_app.readings import Readings, Sample, Source
 from trainer_app.remembered import KnownDevice
@@ -36,6 +39,19 @@ POWER_HISTORY_SAMPLES = 240
 MATCH_PERIOD_S = 1.0  # power match compares the two sources' power, and a workout moves on, at this pace
 CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; at MATCH_PERIOD_S they would skip some
 NO_ERG_WORKOUT = "This trainer does not accept power targets (no ERG over FTMS): set the resistance with r, up and down"
+
+
+# Passes on each advertisement seen, while it is entered.
+Scan = Callable[[Callable[[Advertisement], None]], AbstractAsyncContextManager[None]]
+
+
+@dataclass(frozen=True)
+class Choosing:
+    """Devices chosen in the picker and remembered between runs, rather than given up front."""
+
+    remembered: Path  # the file they are remembered in
+    connect: Callable[[Source, str], Connector]  # to the device of this kind at this address
+    scan: Scan
 
 
 class SampleReceived(Message):
@@ -189,7 +205,8 @@ class DevicePicker(ModalScreen[None]):
         for source, description in DEVICES.items():
             shown.append(Option(Text(description.label, style="bold"), disabled=True))
             device, connected = current.get(source, (None, False))
-            for row in section(source, device, connected, list(self._seen.values())):
+            seen = list(self._seen.values())
+            for row in section(description.service, source in SENSORS, device, connected, seen):
                 key = f"{source.name}/{'' if row.device is None else row.device.address}"
                 self._rows[key] = (source, row)
                 name = "None" if row.device is None else row.device.name
@@ -329,6 +346,7 @@ class RideApp(App[None]):
         self._show_devices()
 
     async def _disconnect(self, source: Source) -> None:
+        """Leaves the device's status as it was: the caller replaces or removes it."""
         connection = self._connections.pop(source, None)
         if connection is not None:
             connection.cancel()
@@ -336,8 +354,6 @@ class RideApp(App[None]):
                 await connection.wait()
             except WorkerCancelled:
                 pass
-        self._statuses.pop(source, None)
-        self._show_devices()
 
     def _show_devices(self) -> None:
         if not self.is_running:  # connections still end while the screen is taken down on exit
@@ -380,7 +396,10 @@ class RideApp(App[None]):
             if source in (Source.TRAINER, Source.POWER_METER):
                 self._power_match = PowerMatch(on=self._power_match.on)
                 self._show_match()
-            if device is not None:
+            if device is None:
+                del self._statuses[source]
+                self._show_devices()
+            else:  # straight from the old device's status to the new one's, never "not chosen" in between
                 self._connect(source, self._connectors({source: device})[source])
 
     async def action_quit(self) -> None:

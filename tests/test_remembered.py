@@ -22,6 +22,11 @@ def test_the_devices_file_is_under_localappdata_on_windows() -> None:
     assert state_path(environ, windows=True) == Path("/users/rider/appdata/local/trainer_app/devices.json")
 
 
+def test_on_windows_without_localappdata_the_devices_file_is_under_appdata_local_in_the_user_profile() -> None:
+    environ = {"USERPROFILE": "/users/rider"}
+    assert state_path(environ, windows=True) == Path("/users/rider/AppData/Local/trainer_app/devices.json")
+
+
 def test_devices_saved_are_loaded_again_by_address_and_name(tmp_path: Path) -> None:
     path = tmp_path / "trainer_app" / "devices.json"
     devices = {

@@ -1,6 +1,6 @@
 # Class diagram
 
-- **UI**: the screen and its widgets (`tui.py`)
+- **UI**: the screen and its widgets, and what it needs to choose devices (`tui.py`)
 - **Core**: what the rider can ask for, which source each metric shows, power match, workouts and riding them, and
   the device picker's rows, independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`,
   `workout.py`, `intervals_text.py`, `workout_ride.py`, `picker.py`)
@@ -35,6 +35,11 @@ classDiagram
         class DevicePicker {
             +show_rows()
         }
+        class Choosing {
+            +Path remembered
+            +connect(source, address) Connector
+            +scan(seen)
+        }
         class Metric {
             +show(value)
             +show_text(text)
@@ -45,10 +50,10 @@ classDiagram
         }
     }
     namespace Core {
-        class Choosing {
-            +Path remembered
-            +connect(source, address) Connector
-            +scan(seen)
+        class Advertisement {
+            +str address
+            +str name
+            +int rssi
         }
         class Row {
             +KnownDevice device
@@ -185,11 +190,6 @@ classDiagram
         class KnownDevice {
             +str address
             +str name
-        }
-        class Advertisement {
-            +str address
-            +str name
-            +int rssi
         }
         class Command {
             <<union>>
