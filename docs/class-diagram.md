@@ -1,9 +1,10 @@
 # Class diagram
 
 - **UI**: the screen and its widgets, and what it needs to choose devices (`tui.py`)
-- **Core**: what the rider can ask for, which source each metric shows, power match, workouts and riding them, and
-  the device picker's rows, independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`,
-  `workout.py`, `intervals_text.py`, `workout_ride.py`, `picker.py`)
+- **Core**: what the rider can ask for, which source each metric shows, power match, workouts and riding them, riding
+  as a whole (what the trainer is sent and what the screen shows), and the device picker's rows, independent of screen
+  and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `workout.py`, `intervals_text.py`, `workout_ride.py`,
+  `ride_control.py`, `picker.py`)
 - **DeviceConnection**: what each device is, which ones are remembered, keeping each device connected, the FTMS, Heart
   Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `remembered.py`,
   `link.py`, `bluetooth.py`, `trainer.py`,
@@ -18,16 +19,10 @@ the trainer (`TRAINER`) and one `Sensor` per sensor (`SENSORS`); `DEVICES` has t
 classDiagram
     namespace UI {
         class RideApp {
-            -Mode wanted
-            -Mode confirmed
-            -Mode sent
             -use_trainer(client, describe)
             -use_sensor(source, sensor) Session
             -tick()
-            -follow_ride()
-            -trainer_target() Mode
-            -as_wanted(applied) Mode
-            -apply(trainer, wanted, target)
+            -paint()
         }
         class DevicePane {
             +show(statuses)
@@ -50,6 +45,40 @@ classDiagram
         }
     }
     namespace Core {
+        class RideControl {
+            -Mode wanted
+            -Mode confirmed
+            -Mode sent
+            +record(source, sample, at)
+            +tick(at)
+            +target(mode, at)
+            +erg(at) bool | Notice
+            +nudge(up, at) Notice | None
+            +toggle_pause(at)
+            +toggle_power_match()
+            +trainer_connected(capabilities, at) Notice | None
+            +trainer_lost()
+            +device_swapped(source)
+            +next_write(at) Write | None
+            +write_finished(write, applied) Notice | None
+            +view(at) View
+        }
+        class Write {
+            +id
+            +Mode target
+        }
+        class View {
+            +target_line
+            +shown
+            +power_graph
+            +match
+            +workout
+        }
+        class WorkoutView
+        class Notice {
+            +text
+            +severity
+        }
         class Advertisement {
             +str address
             +str name
@@ -146,6 +175,7 @@ classDiagram
         class Trainer {
             +Capabilities capabilities
             +connect(client, on_data)$
+            +apply(mode) Mode | Rejected
             +set_power(range, watts)
             +set_resistance(range, percent)
         }
@@ -161,6 +191,9 @@ classDiagram
             +update(crank, at) rpm
         }
         class Capabilities
+        class Rejected {
+            +reason
+        }
         class PowerRange {
             +clamp(watts)
         }
@@ -205,9 +238,16 @@ classDiagram
     Row --> "0..1" KnownDevice
     RideApp *-- Metric
     RideApp *-- TargetInput
-    RideApp *-- Readings
-    RideApp *-- PowerMatch
-    RideApp *-- "0..1" WorkoutRide
+    RideApp *-- RideControl
+    RideApp ..> View : shows
+    RideApp ..> Notice : shows
+    RideControl *-- Readings
+    RideControl *-- PowerMatch
+    RideControl *-- "0..1" WorkoutRide
+    RideControl ..> Write : hands out, one at a time
+    RideControl ..> View
+    RideControl ..> Rejected : takes back
+    View o-- "0..1" WorkoutView
     WorkoutRide --> Workout : in watts
     WorkoutRide ..> Sample : power and cadence shown
     WorkoutRide ..> Mode : wanted
@@ -216,7 +256,7 @@ classDiagram
     PowerMatch ..> Learning : reading
     PowerMatch ..> Correction : reading
     Correction --> Level
-    RideApp --> Mode : wanted, confirmed, sent
+    RideControl --> Mode : wanted, confirmed, sent
     RideApp ..> stay_connected : one per device
     RideApp ..> Trainer : creates per connection
     RideApp ..> Sensor : reads per connection
@@ -240,6 +280,7 @@ classDiagram
     DeviceError <|-- DeviceNotFound
     DeviceError <|-- TrainerError
     Trainer ..> TrainerError : raises
+    Trainer ..> Rejected : returns
     Trainer --> GattClient
     Trainer *-- Capabilities
     Trainer ..> Command : sends

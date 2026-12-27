@@ -2,7 +2,6 @@
 
 import asyncio
 import time
-from collections import deque
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -24,21 +23,19 @@ from trainer_app import ftms, remembered
 from trainer_app.bluetooth import Connector, GattClient
 from trainer_app.devices import DEVICES, SENSORS, Sensor
 from trainer_app.link import Connected, Looking, Retrying, Session, Status, stay_connected
-from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
+from trainer_app.modes import Erg, Resistance
 from trainer_app.picker import Advertisement, Row, section
-from trainer_app.power_match import Correction, Learning, Level, PowerMatch
-from trainer_app.readings import Readings, Sample, Source
+from trainer_app.power_match import Correction, Learning, Level
+from trainer_app.readings import Sample, Source
 from trainer_app.remembered import KnownDevice
+from trainer_app.ride_control import Notice, RideControl, WorkoutView
 from trainer_app.trainer import Trainer
 from trainer_app.workout import Workout
-from trainer_app.workout_ride import WorkoutRide, clock
+from trainer_app.workout_ride import clock
 
 RETRY_DELAY_S = 3.0
-REDRAW_PERIOD_S = 1.0  # so a reading that goes stale is replaced even when nothing new arrives
-POWER_HISTORY_SAMPLES = 240
-MATCH_PERIOD_S = 1.0  # power match compares the two sources' power, and a workout moves on, at this pace
+MATCH_PERIOD_S = 1.0  # power match learns, a workout moves on, and stale readings are replaced, at this pace
 CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; at MATCH_PERIOD_S they would skip some
-NO_ERG_WORKOUT = "This trainer does not accept power targets (no ERG over FTMS): set the resistance with r, up and down"
 
 
 # Passes on each advertisement seen, while it is entered.
@@ -275,19 +272,13 @@ class RideApp(App[None]):
             self._first_connectors = self._connectors(self._chosen)
         else:
             self._first_connectors = dict(devices)
-        self._ride = None if workout is None else WorkoutRide(workout, ftp)  # None again once it is over
+        self._workout = workout
+        self._control = RideControl(time.monotonic(), workout, ftp)
+        self._in_workout = workout is not None  # as last shown: the footer's keys change when it ends
         self._statuses: dict[Source, Status] = {}
-        self._readings = Readings()
-        self._wanted: Mode = Free() if self._ride is None else self._ride.wanted(time.monotonic()) or Free()
-        self._ride_wanted = self._wanted  # what the workout last asked for; a clamped target is not asked for again
-        self._workout_done = False  # shown until the rider picks a target of their own
-        self._confirmed: Mode = Free()  # the wanted mode, once the trainer took it on
-        self._sent: Mode = Free()  # what the trainer was last sent: the wanted mode, corrected by power match
-        self._power_match = PowerMatch()
-        self._resistance_step_percent = 0.0
-        self._takes_power_targets = True  # until a trainer that does not has connected
-        self._wake = asyncio.Event()
-        self._power = deque([0.0] * POWER_HISTORY_SAMPLES, maxlen=POWER_HISTORY_SAMPLES)
+        self._wake = asyncio.Event()  # the trainer may have a new target to take on
+        self._shown_text: dict[str, str] = {}
+        self._shown_graph: tuple[float, ...] = ()
         self._connections: dict[Source, Worker[None]] = {}
         self._changing = asyncio.Lock()  # devices change one at a time, in the order they were picked
 
@@ -303,18 +294,17 @@ class RideApp(App[None]):
             yield Metric("HEART RATE BPM", "{:.0f}", id="heart-rate")
         with Horizontal(id="workout-clocks"):
             yield Metric("INTERVAL LEFT", "{}", id="interval-left")
-            total = "" if self._ride is None else f" OF {clock(self._ride.duration_s)}"
+            total = "" if self._workout is None else f" OF {clock(self._workout.duration_s)}"
             yield Metric(f"ELAPSED{total}", "{}", id="elapsed")
         yield Label(id="target")
         yield Label(id="workout-state")
         yield TargetInput()
-        yield Sparkline(self._power)
+        yield Sparkline(())
         yield Footer()
 
     def on_mount(self) -> None:
-        self._show_target()
+        self._paint()
         self._show_devices()
-        self.set_interval(REDRAW_PERIOD_S, self._show_metrics)
         self.set_interval(MATCH_PERIOD_S, self._tick)
         clocks = self._ride_screen.query_one("#workout-clocks")
         clocks.set_interval(CLOCK_PERIOD_S, self._show_clocks)  # stops with its widgets
@@ -393,9 +383,8 @@ class RideApp(App[None]):
     async def _change_device(self, source: Source, device: KnownDevice | None) -> None:
         async with self._changing:
             await self._disconnect(source)
-            if source in (Source.TRAINER, Source.POWER_METER):
-                self._power_match = PowerMatch(on=self._power_match.on)
-                self._show_match()
+            self._control.device_swapped(source)
+            self._changed()
             if device is None:
                 del self._statuses[source]
                 self._show_devices()
@@ -409,24 +398,16 @@ class RideApp(App[None]):
         self.exit()
 
     def action_nudge(self, up: bool) -> None:
-        if self._ride is not None:
-            self._ride.nudge(up, time.monotonic(), self._resistance_step_percent)
-            self._follow_ride(rider=True)
-            return
-        target = nudged(self._wanted, up, self._resistance_step_percent)
-        if target is None:
-            self.notify("Pick a mode first: e for ERG, r for resistance", severity="warning")
-        else:
-            self._want(target)
+        self._tell(self._control.nudge(up, time.monotonic()))
+        self._changed()
 
     def action_ask_erg(self) -> None:
-        if self._ride is None:
+        answer = self._control.erg(time.monotonic())
+        if answer is True:
             self._ride_screen.query_one(TargetInput).ask(Erg)
-        elif not self._takes_power_targets:
-            self.notify(NO_ERG_WORKOUT, severity="warning")
-        else:
-            self._ride.follow_in_erg()
-            self._follow_ride(rider=True)
+        elif isinstance(answer, Notice):
+            self._tell(answer)
+        self._changed()
 
     def action_ask_resistance(self) -> None:
         self._ride_screen.query_one(TargetInput).ask(Resistance)
@@ -434,87 +415,82 @@ class RideApp(App[None]):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Space only does something, and is only shown, while a workout is running; d only when choosing devices."""
         if action == "toggle_pause":
-            return self._ride is not None
+            return self._in_workout
         if action == "pick_devices":
             return self._choosing is not None
         return True
 
     def action_toggle_pause(self) -> None:
-        if self._ride is not None:
-            self._ride.toggle_pause(time.monotonic())
-            self._show_target()
+        self._control.toggle_pause(time.monotonic())
+        self._changed()
 
     def action_toggle_power_match(self) -> None:
-        self._power_match.toggle()
-        self._show_match()
-        self._show_target()
-        self._wake.set()
+        self._control.toggle_power_match()
+        self._changed()
 
     @on(Input.Submitted)
     def _target_entered(self) -> None:
         entry = self._ride_screen.query_one(TargetInput)
         target = entry.target()
         entry.close()
-        if self._ride is not None and isinstance(target, Resistance):
-            self._ride.ride_resistance(target.percent)
-            self._follow_ride(rider=True)
-        elif target is not None:
-            self._want(target)
+        if target is not None:
+            self._control.target(target, time.monotonic())
+            self._changed()
 
     @on(SampleReceived)
     def _record(self, message: SampleReceived) -> None:
-        if not self.is_running:  # samples still arrive while the screen is taken down on exit
-            return
-        now = time.monotonic()
-        self._readings.record(message.source, message.sample, now)
-        shown = self._show_metrics()
-        meter_sending = self._readings.latest(Source.POWER_METER, now).power_w is not None
-        power_source = Source.POWER_METER if meter_sending else Source.TRAINER
-        if message.source is power_source and shown.power_w is not None:  # one point per sample of the power shown
-            self._power.append(shown.power_w)
-            self._ride_screen.query_one(Sparkline).data = list(self._power)
-
-    def _show_metrics(self) -> Sample:
-        now = time.monotonic()
-        shown = self._readings.shown(now)
-        if not self.is_running:  # the timer still fires while the screen is taken down on exit
-            return shown
-        self._ride_screen.query_one("#power", Metric).show(shown.power_w)
-        trainer_power = self._ride_screen.query_one("#trainer-power", Metric)
-        trainer_power.display = self._readings.latest(Source.POWER_METER, now).power_w is not None
-        trainer_power.show(self._readings.latest(Source.TRAINER, now).power_w)
-        self._ride_screen.query_one("#cadence", Metric).show(shown.cadence_rpm)
-        self._ride_screen.query_one("#speed", Metric).show(shown.speed_kmh)
-        self._ride_screen.query_one("#heart-rate", Metric).show(shown.heart_rate_bpm)
-        return shown
+        self._control.record(message.source, message.sample, time.monotonic())
+        self._paint()  # a sample never moves the trainer's target, so the trainer is not woken
 
     def _tick(self) -> None:
-        if not self.is_running:  # the timer still fires while the screen is taken down on exit
-            return
-        now = time.monotonic()
-        meter = self._readings.latest(Source.POWER_METER, now)
-        self._power_match.record(now, self._confirmed, self._readings.latest(Source.TRAINER, now), meter)
-        if self._ride is not None:
-            self._ride.record(now, self._readings.shown(now))
-            self._follow_ride()
-        self._show_match()
-        self._show_target()
-        self._wake.set()  # the trainer's corrected target, or the workout's, may have moved
+        self._control.tick(time.monotonic())
+        self._changed()
 
-    def _follow_ride(self, rider: bool = False) -> None:
-        """Wants what the workout asks for now: whenever it asks for something new, and after any of the rider's keys."""
-        assert self._ride is not None
-        wanted = self._ride.wanted(time.monotonic())
-        if wanted is None:  # the last target stays, and the rider is back in manual control
-            self._ride, self._workout_done = None, True
-            self.refresh_bindings()
-        elif rider or wanted != self._ride_wanted:
-            self._wanted = self._ride_wanted = wanted
-        self._show_target()
+    def _changed(self) -> None:
+        """After anything that may change the trainer's target: shows it, and has the trainer take it on."""
+        self._paint()
         self._wake.set()
 
-    def _show_match(self) -> None:
-        reading = self._power_match.reading()
+    def _tell(self, notice: Notice | None) -> None:
+        if notice is not None:
+            self.notify(notice.text, severity=notice.severity)
+
+    def _paint(self) -> None:
+        if not self.is_running:  # samples and timers still arrive while the screen is taken down on exit
+            return
+        view = self._control.view(time.monotonic())
+        screen = self._ride_screen
+        screen.query_one("#power", Metric).show(view.shown.power_w)
+        trainer_power = screen.query_one("#trainer-power", Metric)
+        trainer_power.display = view.show_trainer_power
+        trainer_power.show(view.trainer_power_w)
+        screen.query_one("#cadence", Metric).show(view.shown.cadence_rpm)
+        screen.query_one("#speed", Metric).show(view.shown.speed_kmh)
+        screen.query_one("#heart-rate", Metric).show(view.shown.heart_rate_bpm)
+        if view.power_graph != self._shown_graph:
+            self._shown_graph = view.power_graph
+            screen.query_one(Sparkline).data = list(view.power_graph)
+        self._show_match(view.match)
+        self._show_text("#target", view.target_line)
+        clocks = screen.query_one("#workout-clocks")
+        state = screen.query_one("#workout-state", Label)
+        target = screen.query_one("#workout-target", Metric)
+        clocks.display = state.display = target.display = view.workout is not None
+        if view.workout is not None:
+            self._show_workout(view.workout)
+            self._show_text("#workout-state", view.workout.states_line)
+            target.show(view.workout.target_w)
+            target.set_class(view.workout.in_target, "in-target")
+        if (view.workout is not None) != self._in_workout:
+            self._in_workout = view.workout is not None
+            self.refresh_bindings()
+
+    def _show_text(self, selector: str, text: str) -> None:
+        if self._shown_text.get(selector) != text:  # a label redraws, and lays the screen out again, when updated
+            self._shown_text[selector] = text
+            self._ride_screen.query_one(selector, Label).update(text)
+
+    def _show_match(self, reading: Learning | Correction | None) -> None:
         metric = self._ride_screen.query_one("#match", Metric)
         metric.display = reading is not None
         match reading:
@@ -525,43 +501,17 @@ class RideApp(App[None]):
                 metric.set_classes(level.name.lower())  # warning and error have their own colour
                 metric.show_text(f"{percent:+.1f}%{'!' if level is Level.ERROR else ''}")
 
-    def _show_target(self) -> None:
-        matched = " · matched" if isinstance(self._wanted, Erg) and self._power_match.matched else ""
-        pending = "" if self._wanted == self._confirmed else " ..."
-        if self._ride is not None:
-            resistance = f" · {describe(self._wanted)}" if isinstance(self._wanted, Resistance) else ""
-            line = f"{self._ride.line(time.monotonic())}{matched}{resistance}"
-        elif self._workout_done:
-            line = "Workout done"
-        else:
-            line = f"Target: {describe(self._wanted)}{matched}{pending}"
-        self._ride_screen.query_one("#target", Label).update(line)
-        clocks = self._ride_screen.query_one("#workout-clocks")
-        state = self._ride_screen.query_one("#workout-state", Label)
-        target = self._ride_screen.query_one("#workout-target", Metric)
-        clocks.display = state.display = target.display = self._ride is not None
-        if self._ride is not None:
-            now = time.monotonic()
-            self._show_clocks()
-            state.update(self._ride.states_line(now))
-            target.show(self._ride.target_w(now))
-            target.set_class(bool(self._ride.in_target(now)), "in-target")
-
     def _show_clocks(self) -> None:
-        if self._ride is None:
-            return
-        now = time.monotonic()
-        interval_left_s = self._ride.interval_left_s(now)
-        interval_left = self._ride_screen.query_one("#interval-left", Metric)
-        interval_left.show_text("--" if interval_left_s is None else clock(interval_left_s))
-        interval_left.set_class(self._ride.ending_soon(now), "ending")
-        self._ride_screen.query_one("#elapsed", Metric).show_text(clock(int(self._ride.elapsed_s(now))))
+        if self._in_workout and self.is_running:
+            workout = self._control.view(time.monotonic()).workout
+            if workout is not None:
+                self._show_workout(workout)
 
-    def _want(self, mode: Mode) -> None:
-        self._wanted = mode
-        self._workout_done = False
-        self._show_target()
-        self._wake.set()
+    def _show_workout(self, workout: WorkoutView) -> None:
+        interval_left = self._ride_screen.query_one("#interval-left", Metric)
+        interval_left.show_text(workout.interval_left)
+        interval_left.set_class(workout.ending_soon, "ending")
+        self._ride_screen.query_one("#elapsed", Metric).show_text(workout.elapsed)
 
     def _receive(self, source: Source) -> Callable[[Sample], None]:
         def __receive(sample: Sample) -> None:
@@ -580,24 +530,19 @@ class RideApp(App[None]):
             receive(Sample(data.power_w, data.cadence_rpm, data.speed_kmh, data.heart_rate_bpm))
 
         trainer = await Trainer.connect(client, __on_data)
-        resistance = trainer.capabilities.resistance
-        self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
-        self._takes_power_targets = trainer.capabilities.power is not None
         describe_device(_describe_capabilities(trainer))
-        if self._ride is not None and self._ride.follows_erg and not self._takes_power_targets:
-            self._ride.ride_resistance(self._wanted.percent if isinstance(self._wanted, Resistance) else 0.0)
-            self._follow_ride(rider=True)
-            self.notify(NO_ERG_WORKOUT, severity="warning")
+        self._tell(self._control.trainer_connected(trainer.capabilities, time.monotonic()))
+        self._paint()
         try:
             while True:
                 self._wake.clear()
-                target = self._trainer_target()
-                if (self._wanted, target) != (self._confirmed, self._sent):
-                    await self._apply(trainer, self._wanted, target)
+                while (write := self._control.next_write(time.monotonic())) is not None:
+                    self._tell(self._control.write_finished(write, await trainer.apply(write.target)))
+                    self._paint()
                 await self._wake.wait()
         finally:
-            self._confirmed = self._sent = Free()
-            self._show_target()
+            self._control.trainer_lost()
+            self._paint()
 
     def _use_sensor(self, source: Source, sensor: Sensor) -> Session:
         async def __use(client: GattClient, describe_device: Callable[[str], None]) -> None:
@@ -606,53 +551,6 @@ class RideApp(App[None]):
             await asyncio.Event().wait()
 
         return __use
-
-    def _trainer_target(self) -> Mode:
-        if isinstance(self._wanted, Erg):
-            return Erg(self._power_match.target(self._wanted, time.monotonic()))
-        return self._wanted
-
-    def _as_wanted(self, applied: Mode) -> Mode:
-        """What a target the trainer took on means for the rider: in ERG, the watts the power meter will read."""
-        return Erg(self._power_match.wanted_for(applied.watts)) if isinstance(applied, Erg) else applied
-
-    async def _apply(self, trainer: Trainer, wanted: Mode, target: Mode) -> None:
-        try:
-            applied = await _send(trainer, target)
-            self._sent = target
-            self._confirmed = wanted if applied == target else self._as_wanted(applied)  # clamped to its range
-        except TargetRejected as rejection:
-            self.notify(str(rejection), severity="error")
-        if self._wanted == wanted:
-            self._wanted = self._confirmed
-        self._show_target()
-
-
-class TargetRejected(Exception):
-    pass
-
-
-async def _send(trainer: Trainer, mode: Mode) -> Mode:
-    """Returns the mode the trainer took on, which may be clamped to its range."""
-    applied: Mode
-    match mode:
-        case Free():
-            return mode
-        case Erg(watts):
-            power = trainer.capabilities.power
-            if power is None:
-                raise TargetRejected("This trainer does not accept power targets (no ERG over FTMS)")
-            target, result = await trainer.set_power(power, watts)
-            applied = Erg(target)
-        case Resistance(percent):
-            resistance = trainer.capabilities.resistance
-            if resistance is None:
-                raise TargetRejected("This trainer does not accept resistance targets over FTMS")
-            tenths, result = await trainer.set_resistance(resistance, percent)
-            applied = Resistance(resistance.percent_of(tenths))
-    if result is not ftms.ResultCode.SUCCESS:
-        raise TargetRejected(f"Trainer rejected {describe(mode)}: {result.name}")
-    return applied
 
 
 def _describe_capabilities(trainer: Trainer) -> str:
