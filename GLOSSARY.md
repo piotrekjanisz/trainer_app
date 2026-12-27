@@ -33,7 +33,13 @@ On by default whenever a power meter is sending. See ADR 0002.
 at 1.0 and is relearned throughout, because the gap between the two drifts as the trainer warms up. Shown as MATCH,
 as a percentage. _Avoid_: offset (an offset is in watts; the ratio is a factor).
 
-**Remembered devices**: (not built yet) the sensors and trainer the app connected to before, used again without flags.
+**Remembered devices**: the trainer and sensors last picked in the device picker, connected to again at every start
+by their Bluetooth address, never to another device of the same kind. Kept in `devices.json`, a file the app writes in
+`$XDG_STATE_HOME/trainer_app/` (`~/.local/state/trainer_app/` by default), or `%LOCALAPPDATA%\trainer_app\` on
+Windows; never in the config file. See ADR 0004.
+
+**Device picker**: the screen where the rider chooses the trainer and at most one sensor of each kind, from what a scan
+finds nearby. Opens with `d`, and by itself when no trainer is remembered. The ride carries on behind it.
 
 **Workout**: a planned ride: a sequence of steps, each with a duration and a target (or none). Loaded
 from a file with `--workout`; its name is the file's name. The app's workout model is independent of any file format;
