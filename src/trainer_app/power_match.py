@@ -48,8 +48,9 @@ class _Moment:
 
 
 class PowerMatch:
-    def __init__(self) -> None:
-        self.on = True
+    def __init__(self, on: bool = True) -> None:
+        """A new one for each trainer and power meter pair: the correction ratio belongs to the pair."""
+        self.on = on
         self._window: deque[_Moment] = deque()
         self._window_ratio: float | None = None  # power meter W / trainer W over the window, once there is enough
         self._learned_ratio: float | None = None  # the last window ratio inside the limit

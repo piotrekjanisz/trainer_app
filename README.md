@@ -10,20 +10,32 @@ Ride any Bluetooth FTMS smart trainer from the terminal in two modes:
 With [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
-uv run trainer_app                     # connects to the first FTMS trainer it finds
-uv run trainer_app --name SUITO        # or the one with this in its name
-uv run trainer_app --address <MAC>     # or connect directly
-uv run trainer_app --demo              # simulated trainer, no Bluetooth needed
-uv run trainer_app --hr                # also use the first heart-rate strap found
-uv run trainer_app --hr Polar          # or the one with this in its name
-uv run trainer_app --hr-address <MAC>  # or connect to it directly
-uv run trainer_app --demo --hr         # simulated trainer and strap
-uv run trainer_app --power             # also use the first power meter found
-uv run trainer_app --power Assioma     # or the one with this in its name
-uv run trainer_app --power-address <MAC>  # or connect to it directly
-uv run trainer_app --demo --hr --power # simulated trainer, strap and power meter
+uv run trainer_app                          # connects to your devices, or lets you choose them the first time
+uv run trainer_app --demo                   # simulated trainer, strap and power meter, no Bluetooth needed
 uv run trainer_app --workout threshold.txt  # ride a workout (see Workouts below)
 ```
+
+### Choosing devices
+
+The first time, the app opens the **device picker**: one section each for the trainer, a heart-rate strap and a power
+meter, filled live with the devices nearby that advertise that kind (name and signal strength). A device advertising
+two kinds, such as a trainer that also broadcasts heart rate, is listed in both. Up and down move, Enter picks the
+highlighted device for its kind (the picker stays open for the other kinds), and Esc closes it. Sensors are optional:
+their **None** row means none of that kind. Only the trainer is needed to ride; with Esc and no trainer picked, the
+Devices pane reads `not chosen, press d`.
+
+The app remembers what you pick, by Bluetooth address, and connects to it at every start without asking. A remembered
+device that is not around is retried until it shows up, with its status in the Devices pane; the app never takes
+another device of the same kind instead. Press `d` at any time, mid-ride included, to change devices: the ride carries
+on behind the picker, the trainer keeps its target, and the new device takes over without a restart (a new trainer is
+sent your current target). Choosing **None** disconnects a sensor and forgets it. The scan only runs while the picker
+is open, and devices in use usually stop advertising, so the one in use (or remembered) is always the first row of its
+section, marked `in use` or `remembered, looking`.
+
+They are remembered in `devices.json`, which the app writes and you need not touch:
+`$XDG_STATE_HOME/trainer_app/` (`~/.local/state/trainer_app/` when `XDG_STATE_HOME` is not set), or
+`%LOCALAPPDATA%\trainer_app\` on Windows. If it is missing or broken the app simply asks again. `--demo` never reads
+or writes it, and has no picker.
 
 A heart-rate strap's reading replaces the trainer's. If the strap sends nothing for 3 s, the app shows the trainer's
 heart rate again while it reconnects; the trainer keeps holding your target either way.
@@ -38,7 +50,7 @@ the correction is applied; after that it follows drift as the trainer warms up, 
 line reads `ERG 250 W · matched` while it is at work. MATCH, next to TRAINER W, shows the correction (`+3.1%`, or `…`
 while learning): in warning colour from 10% apart, and in error colour with `!` beyond 15%, when the app stops
 following the power meter until it reads within 15% again. If the power meter drops out, the trainer keeps its last
-corrected target. Each ride starts learning afresh. In the demo, the trainer drifts from 2% to 6% above the power meter
+corrected target. Each ride starts learning afresh, and so does picking another trainer or power meter. In the demo, the trainer drifts from 2% to 6% above the power meter
 over the first 15 minutes.
 
 ## Config file
@@ -69,6 +81,7 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 | `r` | resistance: type the percentage of the trainer's range, Enter |
 | up / down, `+` / `-` | +-5 W in ERG, +-1% in resistance mode (or one trainer level, if that is coarser) |
 | `m` | power match off (ERG holds the trainer's watts) or back on; it keeps learning while off |
+| `d` | the device picker (see [Choosing devices](#choosing-devices)); the ride's keys do nothing while it is open |
 | `q` | disconnect and quit |
 
 The Devices pane shows each device and where its connection stands, with the strap's battery level when it reports
@@ -76,7 +89,7 @@ one. If the trainer drops, the app reconnects and restores your target.
 
 ## Workouts
 
-`--workout FILE`, together with any of the device flags, rides a planned workout written in a subset of
+`--workout FILE` (with or without `--demo`) rides a planned workout written in a subset of
 [intervals.icu](https://intervals.icu)'s workout text. Its name is the file's name. For example, `threshold.txt`:
 
 ```text
@@ -115,7 +128,7 @@ it), and also resumes a clock that paused by itself. The trainer keeps its targe
 | `r` | resistance mode: type the percentage; the workout keeps running and shows its target as guidance |
 | `e` | back to ERG at the workout's target (nothing to type) |
 | `space` | pause or resume the workout clock |
-| `m`, `q` | as without a workout |
+| `m`, `d`, `q` | as without a workout |
 
 There is no key to skip a step: it is too easy to press by mistake.
 
@@ -138,7 +151,8 @@ uv run pytest && uv run mypy src tests && uv run ruff check src tests
 `ftms.py` and `hrs.py` are the protocols (pure, tested), `bluetooth.py` finds and connects to any Bluetooth LE device,
 `trainer.py` and `strap.py` use a connected trainer or strap, `link.py` keeps each device connected, `devices.py`
 describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to read it),
-`config.py` finds and reads the config file (pure, tested), `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
+`config.py` finds and reads the config file (pure, tested), `remembered.py` finds, reads and writes the remembered
+devices (tested), `picker.py` works out the device picker's rows from a scan (pure, tested), `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
 trainer's and the power meter's power (pure, tested), `workout.py` is the workout model and where the rider is in it at
 any time, `intervals_text.py` reads intervals.icu's workout text into it, `workout_ride.py` rides one: the workout clock,
 intensity and what the trainer should be doing (all three pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,

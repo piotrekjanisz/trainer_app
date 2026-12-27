@@ -4,7 +4,8 @@ Date: 2026-12-21
 
 ## Status
 
-Accepted. The "display only" point is superseded by ADR 0002 (power match).
+Accepted. The "display only" point is superseded by ADR 0002 (power match), and the "CLI flags" point by ADR 0004
+(remembered devices).
 
 ## Context
 

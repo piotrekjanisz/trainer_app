@@ -1,11 +1,12 @@
 # Class diagram
 
-- **UI**: the screen and its widgets (`tui.py`)
-- **Core**: what the rider can ask for, which source each metric shows, power match, and workouts and riding them,
-  independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `workout.py`,
-  `intervals_text.py`, `workout_ride.py`)
-- **DeviceConnection**: what each device is, keeping each device connected, the FTMS, Heart Rate and Cycling Power
-  protocols, and the links to real or simulated devices (`devices.py`, `link.py`, `bluetooth.py`, `trainer.py`,
+- **UI**: the screen and its widgets, and what it needs to choose devices (`tui.py`)
+- **Core**: what the rider can ask for, which source each metric shows, power match, workouts and riding them, and
+  the device picker's rows, independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`,
+  `workout.py`, `intervals_text.py`, `workout_ride.py`, `picker.py`)
+- **DeviceConnection**: what each device is, which ones are remembered, keeping each device connected, the FTMS, Heart
+  Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `remembered.py`,
+  `link.py`, `bluetooth.py`, `trainer.py`,
   `strap.py`, `power_meter.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
   library)
 
@@ -31,6 +32,14 @@ classDiagram
         class DevicePane {
             +show(statuses)
         }
+        class DevicePicker {
+            +show_rows()
+        }
+        class Choosing {
+            +Path remembered
+            +connect(source, address) Connector
+            +scan(seen)
+        }
         class Metric {
             +show(value)
             +show_text(text)
@@ -41,6 +50,15 @@ classDiagram
         }
     }
     namespace Core {
+        class Advertisement {
+            +str address
+            +str name
+            +int rssi
+        }
+        class Row {
+            +KnownDevice device
+            +str note
+        }
         class Mode {
             <<union>>
         }
@@ -169,12 +187,22 @@ classDiagram
         class SimulatedStrap
         class SimulatedPowerMeter
         class IndoorBikeData
+        class KnownDevice {
+            +str address
+            +str name
+        }
         class Command {
             <<union>>
         }
     }
 
     RideApp *-- DevicePane
+    RideApp *-- "0..1" DevicePicker : while choosing
+    RideApp --> "0..1" Choosing : without --demo
+    RideApp --> KnownDevice : remembered, by Source
+    DevicePicker ..> Row : one per device, from section()
+    DevicePicker ..> Advertisement : seen by the scan
+    Row --> "0..1" KnownDevice
     RideApp *-- Metric
     RideApp *-- TargetInput
     RideApp *-- Readings
