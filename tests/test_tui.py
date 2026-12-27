@@ -1,4 +1,6 @@
 import asyncio
+import itertools
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -436,6 +438,21 @@ async def test_the_workout_clocks_count_the_interval_down_and_the_workout_up_and
         assert _digits(app, "elapsed") == "0:02"
         await _until(pilot, lambda: _digits(app, "interval-left") == "0:56")
         assert not app.query_one("#interval-left").has_class("ending")
+        await pilot.press("q")
+
+
+async def test_the_workout_clock_ticks_once_a_second_without_skipping_a_second() -> None:
+    """At the app's own pace: a once-a-second redraw in step with the clock's seconds would skip and repeat them."""
+    app = RideApp({Source.TRAINER: Recorder().connect}, Workout("W", (Steady(600, Watts(200)),)))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _digits(app, "elapsed") == "0:01")
+        changes = [(time.monotonic(), "0:01")]
+        while len(changes) < 6:
+            await pilot.pause(0.005)
+            if (shown := _digits(app, "elapsed")) != changes[-1][1]:
+                changes.append((time.monotonic(), shown))
+        assert [shown for _, shown in changes] == [f"0:0{second}" for second in range(1, 7)]
+        assert all(0.85 < later - earlier < 1.15 for (earlier, _), (later, _) in itertools.pairwise(changes))
         await pilot.press("q")
 
 
