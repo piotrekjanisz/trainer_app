@@ -41,6 +41,9 @@ Windows; never in the config file. See ADR 0004.
 **Device picker**: the screen where the rider chooses the trainer and at most one sensor of each kind, from what a scan
 finds nearby. Opens with `d`, and by itself when no trainer is remembered. The ride carries on behind it.
 
+**Rig**: the trainer and sensors in use for this ride, each with its status. Picks in the device picker change it one
+at a time, in the order they were made.
+
 **Workout**: a planned ride: a sequence of steps, each with a duration and a target (or none). Loaded
 from a file with `--workout`; its name is the file's name. The app's workout model is independent of any file format;
 each format has its own parser into it. See ADR 0003.

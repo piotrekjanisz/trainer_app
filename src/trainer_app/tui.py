@@ -4,9 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
-from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Never
 
 from rich.text import Text
 from textual import on
@@ -19,36 +17,26 @@ from textual.widgets import Digits, Footer, Input, Label, OptionList, Sparkline
 from textual.widgets.option_list import Option
 from textual.worker import Worker, WorkerCancelled
 
-from trainer_app import ftms, remembered
-from trainer_app.bluetooth import Connector, GattClient
+from trainer_app import ftms
+from trainer_app.bluetooth import GattClient
 from trainer_app.devices import DEVICES, SENSORS, Sensor
-from trainer_app.link import Connected, Looking, Retrying, Session, Status, stay_connected
+from trainer_app.link import Connected, Looking, Retrying, Session, Status
 from trainer_app.modes import Erg, Resistance
 from trainer_app.picker import Advertisement, Row, section
 from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.readings import Sample, Source
-from trainer_app.remembered import KnownDevice
 from trainer_app.ride_control import Notice, RideControl, WorkoutView
+from trainer_app.rig import Rig
 from trainer_app.trainer import Trainer
 from trainer_app.workout import Workout
 from trainer_app.workout_ride import clock
 
-RETRY_DELAY_S = 3.0
 MATCH_PERIOD_S = 1.0  # power match learns, a workout moves on, and stale readings are replaced, at this pace
 CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; at MATCH_PERIOD_S they would skip some
 
 
 # Passes on each advertisement seen, while it is entered.
 Scan = Callable[[Callable[[Advertisement], None]], AbstractAsyncContextManager[None]]
-
-
-@dataclass(frozen=True)
-class Choosing:
-    """Devices chosen in the picker and remembered between runs, rather than given up front."""
-
-    remembered: Path  # the file they are remembered in
-    connect: Callable[[Source, str], Connector]  # to the device of this kind at this address
-    scan: Scan
 
 
 class SampleReceived(Message):
@@ -161,17 +149,10 @@ class DevicePicker(ModalScreen[None]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close")]
 
-    def __init__(
-        self,
-        scan: Scan,
-        current: Callable[[], Mapping[Source, tuple[KnownDevice, bool]]],
-        choose: Callable[[Source, KnownDevice | None], None],
-    ) -> None:
-        """`current` has, for each kind, the device in use or remembered and whether it is connected."""
+    def __init__(self, scan: Scan, rig: Rig) -> None:
         super().__init__()
         self._scan = scan
-        self._current = current
-        self._choose = choose
+        self._rig = rig
         self._seen: dict[str, Advertisement] = {}
         self._rows: dict[str, tuple[Source, Row]] = {}
 
@@ -196,12 +177,12 @@ class DevicePicker(ModalScreen[None]):
     def show_rows(self) -> None:
         options = self.query_one(_PickerRows)
         highlighted = options.highlighted_option
-        current = self._current()
         self._rows = {}
         shown: list[Option] = []
         for source, description in DEVICES.items():
             shown.append(Option(Text(description.label, style="bold"), disabled=True))
-            device, connected = current.get(source, (None, False))
+            device = self._rig.chosen.get(source)
+            connected = isinstance(self._rig.statuses.get(source), Connected)
             seen = list(self._seen.values())
             for row in section(description.service, source in SENSORS, device, connected, seen):
                 key = f"{source.name}/{'' if row.device is None else row.device.address}"
@@ -219,7 +200,9 @@ class DevicePicker(ModalScreen[None]):
     def _picked(self, event: OptionList.OptionSelected) -> None:
         assert event.option.id is not None
         source, row = self._rows[event.option.id]
-        self._choose(source, row.device)
+        notice = self._rig.choose(source, row.device)
+        if notice is not None:
+            self.app.notify(notice.text, severity=notice.severity)
 
 
 class RideApp(App[None]):
@@ -258,29 +241,19 @@ class RideApp(App[None]):
     ]
 
     def __init__(
-        self, devices: Mapping[Source, Connector] | Choosing, workout: Workout | None = None, ftp: int | None = None
+        self, rig: Rig, scan: Scan | None = None, workout: Workout | None = None, ftp: int | None = None
     ) -> None:
-        """`devices` are chosen in the picker, or given up front: the trainer's connector and one for each sensor.
-
-        `workout` is in watts.
-        """
+        """`scan` is for the device picker, when the rig's devices can be chosen; `workout` is in watts."""
         super().__init__()
-        self._choosing: Choosing | None = None
-        self._chosen: dict[Source, KnownDevice] = {}  # remembered, and connected to or looked for
-        if isinstance(devices, Choosing):
-            self._choosing, self._chosen = devices, remembered.load(devices.remembered)
-            self._first_connectors = self._connectors(self._chosen)
-        else:
-            self._first_connectors = dict(devices)
+        self._rig = rig
+        self._scan = scan if rig.can_choose else None
         self._workout = workout
         self._control = RideControl(time.monotonic(), workout, ftp)
         self._in_workout = workout is not None  # as last shown: the footer's keys change when it ends
-        self._statuses: dict[Source, Status] = {}
         self._wake = asyncio.Event()  # the trainer may have a new target to take on
         self._shown_text: dict[str, str] = {}
         self._shown_graph: tuple[float, ...] = ()
-        self._connections: dict[Source, Worker[None]] = {}
-        self._changing = asyncio.Lock()  # devices change one at a time, in the order they were picked
+        self._riding: Worker[Never] | None = None  # the rig, keeping its devices connected
 
     def compose(self) -> ComposeResult:
         yield DevicePane()
@@ -308,9 +281,8 @@ class RideApp(App[None]):
         self.set_interval(MATCH_PERIOD_S, self._tick)
         clocks = self._ride_screen.query_one("#workout-clocks")
         clocks.set_interval(CLOCK_PERIOD_S, self._show_clocks)  # stops with its widgets
-        for source, connector in self._first_connectors.items():
-            self._connect(source, connector)
-        if self._choosing is not None and Source.TRAINER not in self._chosen:
+        self._riding = self.run_worker(self._rig.run(swaps=self._control, listener=self, sessions=self))
+        if Source.TRAINER not in self._rig.chosen:
             self.action_pick_devices()
 
     @property
@@ -318,83 +290,34 @@ class RideApp(App[None]):
         """The ride's own screen, also while the picker is open in front of it."""
         return self.screen_stack[0]
 
-    def _connectors(self, chosen: Mapping[Source, KnownDevice]) -> dict[Source, Connector]:
-        assert self._choosing is not None
-        return {source: self._choosing.connect(source, device.address) for source, device in chosen.items()}
-
-    def _connect(self, source: Source, connector: Connector) -> None:
-        session = self._use_trainer if source is Source.TRAINER else self._use_sensor(source, SENSORS[source])
-
-        def __report(status: Status) -> None:
-            self._statuses[source] = status
-            self._show_devices()
-
-        self._statuses[source] = Looking()
-        self._connections[source] = self.run_worker(
-            stay_connected(connector, session, __report, retry_delay_s=RETRY_DELAY_S)
-        )
+    def rig_changed(self) -> None:
+        """A device's status changed, or a device was swapped: a new trainer may have to be sent the target."""
         self._show_devices()
+        self._changed()
 
-    async def _disconnect(self, source: Source) -> None:
-        """Leaves the device's status as it was: the caller replaces or removes it."""
-        connection = self._connections.pop(source, None)
-        if connection is not None:
-            connection.cancel()
-            try:
-                await connection.wait()
-            except WorkerCancelled:
-                pass
+    def session(self, source: Source) -> Session:
+        return self._use_trainer if source is Source.TRAINER else self._use_sensor(source, SENSORS[source])
 
     def _show_devices(self) -> None:
         if not self.is_running:  # connections still end while the screen is taken down on exit
             return
-        self._ride_screen.query_one(DevicePane).show(self._statuses)
+        self._ride_screen.query_one(DevicePane).show(self._rig.statuses)
         if isinstance(self.screen, DevicePicker):
             self.screen.show_rows()
 
     def action_pick_devices(self) -> None:
-        if self._choosing is None or isinstance(self.screen, DevicePicker):
+        if self._scan is None or isinstance(self.screen, DevicePicker):
             return
-        self.push_screen(DevicePicker(self._choosing.scan, self._current_devices, self._choose))
-
-    def _current_devices(self) -> dict[Source, tuple[KnownDevice, bool]]:
-        return {
-            source: (device, isinstance(self._statuses.get(source), Connected))
-            for source, device in self._chosen.items()
-        }
-
-    def _choose(self, source: Source, device: KnownDevice | None) -> None:
-        if self._chosen.get(source) == device:
-            return
-        if device is None:
-            del self._chosen[source]
-        else:
-            self._chosen[source] = device
-        self._remember()
-        self.run_worker(self._change_device(source, device))
-
-    def _remember(self) -> None:
-        assert self._choosing is not None
-        try:
-            remembered.save(self._choosing.remembered, self._chosen)
-        except OSError as error:
-            self.notify(f"Cannot remember the devices: {error}", severity="warning")
-
-    async def _change_device(self, source: Source, device: KnownDevice | None) -> None:
-        async with self._changing:
-            await self._disconnect(source)
-            self._control.device_swapped(source)
-            self._changed()
-            if device is None:
-                del self._statuses[source]
-                self._show_devices()
-            else:  # straight from the old device's status to the new one's, never "not chosen" in between
-                self._connect(source, self._connectors({source: device})[source])
+        self.push_screen(DevicePicker(self._scan, self._rig))
 
     async def action_quit(self) -> None:
         """Disconnects before exiting, so the devices are free for the next app."""
-        for source in list(self._connections):
-            await self._disconnect(source)
+        if self._riding is not None:
+            self._riding.cancel()
+            try:
+                await self._riding.wait()
+            except WorkerCancelled:
+                pass
         self.exit()
 
     def action_nudge(self, up: bool) -> None:
@@ -417,7 +340,7 @@ class RideApp(App[None]):
         if action == "toggle_pause":
             return self._in_workout
         if action == "pick_devices":
-            return self._choosing is not None
+            return self._scan is not None
         return True
 
     def action_toggle_pause(self) -> None:
