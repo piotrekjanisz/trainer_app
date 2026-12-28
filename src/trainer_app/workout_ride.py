@@ -7,6 +7,7 @@ import math
 from collections import deque
 
 from trainer_app.modes import Erg, Mode, Resistance, nudged
+from trainer_app.power_chart import Block
 from trainer_app.readings import Sample
 from trainer_app.workout import FreeRide, Ramp, Steady, Step, Target, Watts, Workout
 
@@ -156,6 +157,20 @@ class WorkoutRide:
     @property
     def duration_s(self) -> int:
         return self._workout.duration_s
+
+    def target_blocks(self) -> tuple[Block, ...]:
+        """The workout's targets at the intensity, for the power chart; a free-ride step has none."""
+        blocks = []
+        for start_s, step in self._workout.timeline():
+            end_s = start_s + step.duration_s
+            match step:
+                case Steady(target=target):
+                    blocks.append(Block(start_s, end_s, self._scaled(_w(target)), self._scaled(_w(target))))
+                case Ramp(start=start, end=end):
+                    blocks.append(Block(start_s, end_s, self._scaled(_w(start)), self._scaled(_w(end))))
+                case FreeRide():
+                    pass
+        return tuple(blocks)
 
     def states_line(self, at: float) -> str:
         """What sets the ride apart from just following the workout, for example `paused · intensity 99%`."""

@@ -4,18 +4,17 @@ Pure: time comes in as `at` on every call, and trainer writes go out as data (`n
 what the trainer took on (`write_finished`). No Bluetooth or screen here.
 """
 
-from collections import deque
 from dataclasses import dataclass
 from typing import Literal
 
 from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
+from trainer_app.power_chart import ROLLING_S, Chart, PowerLine, PowerWindow, y_max
 from trainer_app.power_match import Correction, Learning, PowerMatch
 from trainer_app.readings import Readings, Sample, Source
 from trainer_app.trainer import Capabilities, Rejected
 from trainer_app.workout import Workout
-from trainer_app.workout_ride import WorkoutRide, clock
+from trainer_app.workout_ride import IN_TARGET_WINDOW_S, WorkoutRide, clock
 
-POWER_GRAPH_POINTS = 240
 NO_ERG_WORKOUT = "This trainer does not accept power targets (no ERG over FTMS): set the resistance with r, up and down"
 
 
@@ -52,9 +51,9 @@ class View:
     shown: Sample  # each metric from its preferred source, or its fallback
     trainer_power_w: float | None  # TRAINER W, beside the power meter's
     show_trainer_power: bool  # while the power meter is sending
-    power_graph: tuple[float, ...]  # the power shown, oldest first
     match: Learning | Correction | None  # the MATCH metric; None hides it
     workout: WorkoutView | None  # None while no workout is running
+    chart: Chart
 
 
 class RideControl:
@@ -73,15 +72,20 @@ class RideControl:
         self._in_flight: tuple[Write, Mode] | None = None  # and the wanted mode it was sent for
         self._readings = Readings()
         self._power_match = PowerMatch()
-        self._power_graph = deque([0.0] * POWER_GRAPH_POINTS, maxlen=POWER_GRAPH_POINTS)
+        self._chart_power = PowerWindow(IN_TARGET_WINDOW_S)  # the power line is smoothed as in-target is judged
+        self._started_at = at
+        self._rolling_line = PowerLine(keep_s=ROLLING_S)  # on the time since the start, without a workout or after it
+        self._workout_line = PowerLine()  # on the workout clock
+        self._workout_peak_w = 0.0  # the highest target or power the workout's chart has had: its y axis only grows
 
     def record(self, source: Source, sample: Sample, at: float) -> None:
         """A sample from a trainer or sensor."""
         self._readings.record(source, sample, at)
         power_source = Source.POWER_METER if self._meter_sending(at) else Source.TRAINER
         shown_w = self._readings.shown(at).power_w
-        if source is power_source and shown_w is not None:  # one point per sample of the power shown
-            self._power_graph.append(shown_w)
+        if source is power_source and shown_w is not None:  # the power shown, for the power chart
+            self._chart_power.record(at, shown_w)
+        self._follow_chart(at)
 
     def tick(self, at: float) -> None:
         """About once a second: power match learns, and a workout moves on."""
@@ -90,6 +94,14 @@ class RideControl:
         if self._ride is not None:
             self._ride.record(at, self._readings.shown(at))
             self._follow_ride(at)
+        self._follow_chart(at)
+
+    def _follow_chart(self, at: float) -> None:
+        self._rolling_line.follow(at - self._started_at, self._chart_power.average(at))
+        if self._ride is not None:
+            self._workout_line.follow(self._ride.elapsed_s(at), self._chart_power.average(at))
+            targets_w = (watts for block in self._ride.target_blocks() for watts in (block.start_w, block.end_w))
+            self._workout_peak_w = max(self._workout_peak_w, self._workout_line.peak_w, *targets_w)
 
     def toggle_power_match(self) -> None:
         self._power_match.toggle()
@@ -122,6 +134,7 @@ class RideControl:
         if self._ride is not None:
             self._ride.nudge(up, at, self._resistance_step_percent)
             self._follow_ride(at, rider=True)
+            self._follow_chart(at)
             return None
         target = nudged(self._wanted, up, self._resistance_step_percent)
         if target is None:
@@ -193,9 +206,24 @@ class RideControl:
             shown=self._readings.shown(at),
             trainer_power_w=self._readings.latest(Source.TRAINER, at).power_w,
             show_trainer_power=self._meter_sending(at),
-            power_graph=tuple(self._power_graph),
             match=self._power_match.reading(),
             workout=None if self._ride is None else self._workout_view(self._ride, at),
+            chart=self._chart(at),
+        )
+
+    def _chart(self, at: float) -> Chart:
+        ride = self._ride
+        if ride is None:
+            x_min = max(0, int(at - self._started_at) - ROLLING_S)
+            line = self._rolling_line
+            return Chart(x_min, x_min + ROLLING_S, (), line.points, now=None, y_max=y_max(line.peak_w))
+        return Chart(
+            0,
+            ride.duration_s,
+            ride.target_blocks(),
+            self._workout_line.points,
+            now=int(ride.elapsed_s(at)),
+            y_max=y_max(self._workout_peak_w),
         )
 
     def _target_line(self, at: float) -> str:

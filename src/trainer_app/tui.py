@@ -1,7 +1,7 @@
 """Full-screen app for riding an FTMS trainer in ERG or resistance mode."""
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import ClassVar, Never
 
@@ -11,18 +11,23 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Digits, Footer, Input, Label, OptionList, Sparkline
+from textual.widgets import Digits, Footer, Input, Label, OptionList
 from textual.widgets.option_list import Option
 from textual.worker import Worker, WorkerCancelled
+from textual_hires_canvas import Canvas
+from textual_plot import HiResMode, PlotWidget
+from textual_plot.axis_formatter import AxisFormatter, NumericAxisFormatter
 
 from trainer_app.devices import DEVICES, SENSORS
 from trainer_app.link import Connected, Looking, Retrying, Status
 from trainer_app.modes import Erg, Resistance
 from trainer_app.picker import Advertisement, Row, section
+from trainer_app.power_chart import Chart, Drawing, drawing
 from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.readings import Source
 from trainer_app.ride import Ride
 from trainer_app.ride_control import Notice, WorkoutView
+from trainer_app.workout_ride import clock
 
 CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; once a second they would skip some
 
@@ -79,6 +84,71 @@ class Metric(Vertical):
         if self._label != label:  # a label redraws, and lays the screen out again, when updated
             self._label = label
             self.query_one(Label).update(label)
+
+
+class _ClockTicks(AxisFormatter):
+    """The ticks the drawing chose, labelled as clocks."""
+
+    def __init__(self, ticks: tuple[float, ...]) -> None:
+        self._ticks = ticks
+
+    def get_ticks(self, min_: float, max_: float, max_ticks: int = 8) -> list[float]:
+        return list(self._ticks)
+
+    def get_labels_for_ticks(self, ticks: Sequence[float]) -> list[str]:
+        return [clock(int(tick)) for tick in ticks]
+
+
+class PowerChartView(PlotWidget, can_focus=False):
+    """The power chart, redrawn when it changes or the screen is resized. No zoom or pan: the keys are the ride's."""
+
+    TARGET_STYLE = "grey42"
+    POWER_STYLE = "bold yellow"
+    NOW_STYLE = "bold red"
+
+    def __init__(self) -> None:
+        super().__init__(allow_pan_and_zoom=False)
+        self._chart: Chart | None = None
+        self.drawn: Drawing | None = None  # as last drawn
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.set_y_formatter(NumericAxisFormatter())
+        self.margin_top = 1
+        self.margin_bottom = 2
+        self.margin_left = 6
+
+    def show(self, chart: Chart) -> None:
+        if chart != self._chart:
+            self._chart = chart
+            self._draw()
+
+    def on_resize(self) -> None:
+        self._draw()
+
+    def _draw(self) -> None:
+        columns = self.query_one("#plot", Canvas).size.width
+        if self._chart is None or columns == 0:
+            return
+        drawn = self.drawn = drawing(self._chart, columns)
+        self.clear()
+        self.set_xlimits(drawn.x_min, drawn.x_max)
+        self.set_ylimits(0, drawn.y_max)
+        self.set_x_formatter(_ClockTicks(drawn.x_ticks))
+        if drawn.bars:
+            overlap_s = (drawn.x_max - drawn.x_min) / columns / 2  # a bar ending mid-character leaves no gap
+            self.bar(
+                [bar.x + overlap_s / 2 for bar in drawn.bars],
+                [bar.watts for bar in drawn.bars],
+                width=[bar.width + overlap_s for bar in drawn.bars],
+                bar_style=self.TARGET_STYLE,
+                hires_mode=HiResMode.HALFBLOCK,  # a bar fills whole characters: one drawn over another leaves no gap
+            )
+        for line in drawn.lines:
+            xs, ys = zip(*line, strict=True)
+            self.plot(xs, ys, line_style=self.POWER_STYLE, hires_mode=HiResMode.BRAILLE)
+        if drawn.now is not None:
+            self.add_v_line(drawn.now, line_style=self.NOW_STYLE)
 
 
 class TargetInput(Input):
@@ -214,7 +284,7 @@ class RideApp(App[None]):
     #target { width: 100%; text-align: center; text-style: bold; }
     #workout-state { width: 100%; text-align: center; color: $text-muted; }
     TargetInput { display: none; width: 30; margin: 0 1; }
-    Sparkline { height: 1fr; min-height: 2; max-height: 10; margin: 1; }
+    PowerChartView { height: 1fr; min-height: 8; margin: 1 1 0 0; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("up,plus", "nudge(True)", "Harder", key_display="↑"),
@@ -235,7 +305,6 @@ class RideApp(App[None]):
         self._scan = scan if ride.can_choose else None
         self._in_workout = ride.view().workout is not None  # as last shown: the footer's keys change when it ends
         self._shown_text: dict[str, str] = {}
-        self._shown_graph: tuple[float, ...] = ()
         self._ride_worker: Worker[Never] | None = None  # runs the ride, which keeps its devices connected
 
     def compose(self) -> ComposeResult:
@@ -254,7 +323,7 @@ class RideApp(App[None]):
         yield Label(id="target")
         yield Label(id="workout-state")
         yield TargetInput()
-        yield Sparkline(())
+        yield PowerChartView()
         yield Footer()
 
     def on_mount(self) -> None:
@@ -349,9 +418,7 @@ class RideApp(App[None]):
         screen.query_one("#cadence", Metric).show(view.shown.cadence_rpm)
         screen.query_one("#speed", Metric).show(view.shown.speed_kmh)
         screen.query_one("#heart-rate", Metric).show(view.shown.heart_rate_bpm)
-        if view.power_graph != self._shown_graph:
-            self._shown_graph = view.power_graph
-            screen.query_one(Sparkline).data = list(view.power_graph)
+        screen.query_one(PowerChartView).show(view.chart)
         self._show_match(view.match)
         self._show_text("#target", view.target_line)
         clocks = screen.query_one("#workout-clocks")

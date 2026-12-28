@@ -139,6 +139,10 @@ shown when your FTP is set), with ` · resistance 40%` added in resistance mode.
 paused, and the intensity when it is not 100%. TARGET W, next to POWER, is the current target, in green while you are
 in target: the last 3 s of the power shown average within 5% of it.
 
+The chart at the bottom shows the whole workout on the workout clock: its targets as grey blocks (at the intensity, with
+a gap for a `freeride` step), the power you rode as a line (each second the 3 s average of the power shown), and a red
+line where you are. Without a workout, and once it is over, it shows the power over the last 10 minutes.
+
 At the end the trainer keeps the last target, the line reads `Workout done`, and you are back in manual control:
 up and down are +-5 W in ERG again. The ride is not recorded.
 

@@ -142,17 +142,6 @@ def test_the_power_meter_gives_power_and_cadence_with_the_trainers_power_beside_
     assert (view.shown, view.show_trainer_power) == (Sample(205, 81, 30, None), False)
 
 
-def test_the_power_graph_has_a_point_for_each_sample_of_the_power_shown() -> None:
-    control = _connected()
-    assert control.view(0).power_graph == (0.0,) * 240
-    control.record(Source.TRAINER, Sample(power_w=200), at=0)
-    control.record(Source.POWER_METER, Sample(power_w=231), at=0.5)
-    control.record(Source.TRAINER, Sample(power_w=205), at=1)  # not shown: the power meter's is
-    control.record(Source.POWER_METER, Sample(power_w=245), at=1.5)
-    graph = control.view(1.5).power_graph
-    assert (len(graph), graph[-3:]) == (240, (200, 231, 245))
-
-
 class Bike:
     """A trainer that holds the last ERG target it took on, and a power meter that reads `share` of its power."""
 

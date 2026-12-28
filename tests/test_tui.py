@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 from fakes import Nearby, PowerMeterRecorder, Recorder, strap_ad, trainer_ad
 from textual.pilot import Pilot
-from textual.widgets import Digits, Label, OptionList, Sparkline
+from textual.widgets import Digits, Label, OptionList
 
 from trainer_app import power_match, readings, remembered, rig, simulator, tui, workout_ride
 from trainer_app.bluetooth import GattClient
 from trainer_app.modes import Erg, Resistance
+from trainer_app.power_chart import Drawing
 from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
 from trainer_app.ride import Ride
@@ -91,8 +92,14 @@ async def test_shows_live_data(monkeypatch: pytest.MonkeyPatch) -> None:
     async with app.run_test() as pilot:
         await _until(pilot, lambda: app.query_one("#power Digits", Digits).value != "--")
         assert app.query_one("#heart-rate Digits", Digits).value != "--"
-        await _until(pilot, lambda: list(app.query_one(Sparkline).data or [])[-1] > 0)
+        await _until(pilot, lambda: _drawn(app).lines != ())
         await pilot.press("q")
+
+
+def _drawn(app: RideApp) -> Drawing:
+    drawn = app.query_one(tui.PowerChartView).drawn
+    assert drawn is not None
+    return drawn
 
 
 def _digits(app: RideApp, metric: str) -> str:
@@ -266,6 +273,20 @@ async def test_the_workout_clocks_count_the_interval_down_and_the_workout_up_and
         assert _digits(app, "elapsed") == "0:02"
         await _until(pilot, lambda: _digits(app, "interval-left") == "0:56")
         assert not app.query_one("#interval-left").has_class("ending")
+        await pilot.press("q")
+
+
+async def test_the_chart_draws_the_workout_and_clicking_it_leaves_the_keys_to_the_ride(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, _ = _workout_app(monkeypatch, Workout("W", (Steady(60, Watts(200)), Steady(60, Watts(300)))))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _drawn(app).lines != ())
+        assert (_drawn(app).x_min, _drawn(app).x_max, [bar.watts for bar in _drawn(app).bars]) == (0, 120, [200, 300])
+        await pilot.click(tui.PowerChartView)
+        await pilot.press("up", "plus")
+        await _until(pilot, lambda: _text(app, "#workout-state") == "intensity 102%")
+        await _until(pilot, lambda: [bar.watts for bar in _drawn(app).bars] == [204, 306])
         await pilot.press("q")
 
 

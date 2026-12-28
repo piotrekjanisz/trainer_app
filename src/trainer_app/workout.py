@@ -125,6 +125,15 @@ class Workout:
                 ridden.append((item, None))
         return ridden
 
+    def timeline(self) -> tuple[tuple[int, Step], ...]:
+        """Every step in the order it is ridden, with the second into the workout it starts at."""
+        timeline: list[tuple[int, Step]] = []
+        start = 0
+        for step, _ in self._ridden():
+            timeline.append((start, step))
+            start += step.duration_s
+        return tuple(timeline)
+
     @property
     def duration_s(self) -> int:
         return sum(step.duration_s for step, _ in self._ridden())
