@@ -39,6 +39,7 @@ class Block:
     label: str
     repeat: tuple[int, int] | None
     ramp: bool
+    planned_w: float | None  # halfway through it, at 100% intensity: what its zone colour comes from
 
     @property
     def seconds(self) -> int:
@@ -194,7 +195,8 @@ def _blocks(workout: Workout, scale: float) -> list[Block]:
     for step, repeat in workout._ridden():
         low, high = _watts(step)
         blocks.append(Block(start, start + step.duration_s, None if low is None else low * scale,
-                            None if high is None else high * scale, step.label or "", repeat, isinstance(step, Ramp)))
+                            None if high is None else high * scale, step.label or "", repeat, isinstance(step, Ramp),
+                            None if low is None or high is None else (low + high) / 2))
         start += step.duration_s
     return blocks
 
@@ -208,5 +210,5 @@ def _watts(step: Step) -> tuple[float | None, float | None]:
 
 
 def zone(watts: float, ftp: int) -> int:
-    """0-6 for Z1-Z7 (Coggan)."""
-    return sum(watts / ftp > limit for limit in (0.55, 0.75, 0.90, 1.05, 1.20, 1.50))
+    """0-6 for Z1-Z7 (Coggan), from the whole % FTP: the watts are rounded, and 138 W is still 55% of 250."""
+    return sum(round(watts / ftp * 100) > limit for limit in (55, 75, 90, 105, 120, 150))

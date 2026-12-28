@@ -138,7 +138,6 @@ def _focus_controls(c: Canvas, s: State, x: float, y: float, act) -> None:  # ty
         x += width + 12
     c.button("Power match", x + 12, y, 200, 54, act.match, "m")
     c.button("Full screen", right - 172, y, 172, 54, act.full_screen, "f")
-    c.button("Devices", right - 334, y, 150, 54, act.devices, "d")
 
 
 def _gauge(c: Canvas, s: State, cx: float, cy: float, radius: float) -> None:
@@ -254,8 +253,8 @@ def variant_b(c: Canvas, s: State, act) -> None:  # type: ignore[no-untyped-def]
 def _zone_labels(c: Canvas, s: State, x: float, bottom: float, w: float) -> None:
     for b in s.blocks:
         width = (b.end - b.start) / s.total * w
-        if b.from_w is not None and b.to_w is not None and width > 44:
-            name = f"Z{zone((b.from_w + b.to_w) / 2, s.ftp) + 1}"
+        if b.planned_w is not None and width > 44:
+            name = f"Z{zone(b.planned_w, s.ftp) + 1}"
             middle = (b.start + b.end) / 2
             if abs(middle - s.at) / s.total * w > 22:  # clear of the now line
                 c.text(name, x + middle / s.total * w, bottom - 14, 18, c["ink"], "bold", "c")
@@ -303,7 +302,7 @@ def variant_c(c: Canvas, s: State, act) -> None:  # type: ignore[no-untyped-def]
         c.text("paused" if s.paused else "to go", x + c.number_width(_left(s), 190) + 16, 226, 30, c["ink3"])
         gone = (s.at - s.block.start) / max(1, s.block.seconds)
         c.box(x, 262, right - x, 14, c["track"], 7)
-        c.box(x, 262, max(14, (right - x) * gone), 14, zone_color(c, s.block.to_w, s.ftp), 7)
+        c.box(x, 262, max(14, (right - x) * gone), 14, zone_color(c, s.block.planned_w, s.ftp), 7)
     else:
         c.number(hms(s.at), x - 6, 226, 190, c["ink"])
 
@@ -354,7 +353,7 @@ def _step_list(c: Canvas, s: State, side: float) -> None:
 
 
 def _step_row(c: Canvas, s: State, b: Block, i: int, y: float, height: float, side: float) -> None:
-    hue = zone_color(c, b.to_w, s.ftp)
+    hue = zone_color(c, b.planned_w, s.ftp)
     if i == s.index:
         c.box(16, y + 4, side - 32, height - 8, c["raised"], 14)
         c.box(36, y + 26, 8, height - 52, hue, 4)

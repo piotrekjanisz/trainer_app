@@ -128,7 +128,7 @@ def chart(c: Canvas, s: State, x: float, y: float, w: float, h: float, start: fl
                 continue
             left, right = __at(block.start, block.from_w), __at(block.end, block.to_w)
             gap = min(k, (right[0] - left[0]) / 4)
-            hue = zone_color(c, (block.from_w + block.to_w) / 2, s.ftp) if zones else c["block"]
+            hue = zone_color(c, block.planned_w, s.ftp) if zones else c["block"]
             color = mix(bg, hue, (0.62 if zones else 1) if block.end > s.at else (0.34 if zones else 0.6))
             pygame.draw.polygon(surface, color, [(left[0] + gap, h * k), (left[0] + gap, left[1]),
                                                  (right[0] - gap, right[1]), (right[0] - gap, h * k)])
