@@ -17,9 +17,8 @@ from textual.widgets import Digits, Footer, Input, Label, OptionList, Sparkline
 from textual.widgets.option_list import Option
 from textual.worker import Worker, WorkerCancelled
 
-from trainer_app import ftms
-from trainer_app.bluetooth import GattClient
-from trainer_app.devices import DEVICES, SENSORS, Sensor
+from trainer_app import sensors
+from trainer_app.devices import DEVICES, SENSORS
 from trainer_app.link import Connected, Looking, Retrying, Session, Status
 from trainer_app.modes import Erg, Resistance
 from trainer_app.picker import Advertisement, Row, section
@@ -27,7 +26,7 @@ from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.readings import Sample, Source
 from trainer_app.ride_control import Notice, RideControl, WorkoutView
 from trainer_app.rig import Rig
-from trainer_app.trainer import Trainer
+from trainer_app.trainer_session import TrainerSession
 from trainer_app.workout import Workout
 from trainer_app.workout_ride import clock
 
@@ -250,7 +249,7 @@ class RideApp(App[None]):
         self._workout = workout
         self._control = RideControl(time.monotonic(), workout, ftp)
         self._in_workout = workout is not None  # as last shown: the footer's keys change when it ends
-        self._wake = asyncio.Event()  # the trainer may have a new target to take on
+        self._trainer = TrainerSession(self._control, self._receive(Source.TRAINER), self._ride_changed)
         self._shown_text: dict[str, str] = {}
         self._shown_graph: tuple[float, ...] = ()
         self._rig_worker: Worker[Never] | None = None  # runs the rig, which keeps its devices connected
@@ -300,7 +299,9 @@ class RideApp(App[None]):
         self._changed()
 
     def session(self, source: Source) -> Session:
-        return self._use_trainer if source is Source.TRAINER else self._use_sensor(source, SENSORS[source])
+        if source is Source.TRAINER:
+            return self._trainer.use
+        return sensors.session(SENSORS[source].start, self._receive(source))
 
     def _show_devices(self) -> None:
         if not self.is_running:  # connections still end while the screen is taken down on exit
@@ -376,7 +377,12 @@ class RideApp(App[None]):
     def _changed(self) -> None:
         """After anything that may change the trainer's target: shows it, and has the trainer take it on."""
         self._paint()
-        self._wake.set()
+        self._trainer.wake()
+
+    def _ride_changed(self, notice: Notice | None) -> None:
+        """The ride changed through the trainer: on connecting, after a write, or on losing it."""
+        self._tell(notice)
+        self._paint()
 
     def _tell(self, notice: Notice | None) -> None:
         if notice is not None:
@@ -445,43 +451,3 @@ class RideApp(App[None]):
             self.post_message(SampleReceived(source, sample))
 
         return __receive
-
-    async def _use_trainer(self, client: GattClient, describe_device: Callable[[str], None]) -> None:
-        """Keeps the trainer at the wanted target.
-
-        Targets go out one at a time, always the latest, so rapid key presses collapse into few writes.
-        """
-        receive = self._receive(Source.TRAINER)
-
-        def __on_data(data: ftms.IndoorBikeData) -> None:
-            receive(Sample(data.power_w, data.cadence_rpm, data.speed_kmh, data.heart_rate_bpm))
-
-        trainer = await Trainer.connect(client, __on_data)
-        describe_device(_describe_capabilities(trainer))
-        self._tell(self._control.trainer_connected(trainer.capabilities, time.monotonic()))
-        self._paint()
-        try:
-            while True:
-                self._wake.clear()
-                while (write := self._control.next_write(time.monotonic())) is not None:
-                    self._tell(self._control.write_finished(write, await trainer.apply(write.target)))
-                    self._paint()
-                await self._wake.wait()
-        finally:
-            self._control.trainer_lost()
-            self._paint()
-
-    def _use_sensor(self, source: Source, sensor: Sensor) -> Session:
-        async def __use(client: GattClient, describe_device: Callable[[str], None]) -> None:
-            battery = await sensor.read(client, self._receive(source))
-            describe_device("" if battery is None else f"battery {battery}%")
-            await asyncio.Event().wait()
-
-        return __use
-
-
-def _describe_capabilities(trainer: Trainer) -> str:
-    power, resistance = trainer.capabilities.power, trainer.capabilities.resistance
-    erg = "no" if power is None else f"{power.minimum}-{power.maximum} W"
-    res = "no" if resistance is None else f"level {resistance.minimum / 10:g}-{resistance.maximum / 10:g}"
-    return f"ERG: {erg}, resistance: {res}"

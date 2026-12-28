@@ -149,8 +149,10 @@ uv run pytest && uv run mypy src tests && uv run ruff check src tests
 ```
 
 `ftms.py` and `hrs.py` are the protocols (pure, tested), `bluetooth.py` finds and connects to any Bluetooth LE device,
-`trainer.py` and `strap.py` use a connected trainer or strap, `link.py` keeps each device connected, `devices.py`
-describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to read it),
+`trainer.py` sends a connected trainer its targets, `trainer_session.py` keeps it at the ride's wanted target across
+connections (tested), `sensors.py` turns a connected sensor's data into samples and reads its battery (tested),
+`link.py` keeps each device connected, `devices.py`
+describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to start it),
 `config.py` finds and reads the config file (pure, tested), `remembered.py` finds, reads and writes the remembered
 devices (tested), `picker.py` works out the device picker's rows from a scan (pure, tested), `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
 trainer's and the power meter's power (pure, tested), `workout.py` is the workout model and where the rider is in it at

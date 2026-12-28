@@ -10,8 +10,9 @@ from fakes import Nearby, strap_ad, trainer_ad
 from textual.pilot import Pilot
 from textual.widgets import Digits, Label, OptionList, Sparkline
 
-from trainer_app import ftms, power_match, readings, remembered, rig, simulator, tui, workout_ride
+from trainer_app import power_match, readings, remembered, rig, simulator, tui, workout_ride
 from trainer_app.bluetooth import GattClient
+from trainer_app.modes import Erg, Mode, Resistance
 from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
 from trainer_app.rig import Rig
@@ -21,37 +22,32 @@ from trainer_app.workout import FreeRide, Steady, Watts, Workout
 
 
 class Recorder:
-    """Connects to simulated trainers that send data, recording control writes and how connections end."""
+    """Connects to simulated trainers that send data, recording the targets they were sent and how connections end."""
 
-    def __init__(self, rejected: ftms.OpCode | None = None, erg: bool = True) -> None:
-        self.rejected = rejected
+    def __init__(self, erg: bool = True) -> None:
         self.erg = erg
-        self.written: list[str] = []
-        self.opened = 0
+        self.trainers: list[SimulatedTrainer] = []  # one per connection
         self.closed = 0
         self.drop: Callable[[], None] = lambda: None
-        self.trainer: SimulatedTrainer | None = None
+
+    @property
+    def opened(self) -> int:
+        return len(self.trainers)
+
+    @property
+    def trainer(self) -> SimulatedTrainer | None:
+        return self.trainers[-1] if self.trainers else None
+
+    @property
+    def received(self) -> list[Mode]:
+        """Over all connections."""
+        return [target for trainer in self.trainers for target in trainer.received]
 
     @asynccontextmanager
     async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
-        recorder = self
-
-        class __Trainer(SimulatedTrainer):
-            async def read_gatt_char(self, char_specifier: str) -> bytearray:
-                if char_specifier == ftms.FEATURE and not recorder.erg:
-                    return bytearray((0).to_bytes(4, "little") + (1 << 2).to_bytes(4, "little"))  # resistance only
-                return await super().read_gatt_char(char_specifier)
-
-            async def write_gatt_char(self, char_specifier: str, data: bytes, response: bool) -> None:
-                recorder.written.append(data.hex())
-                if data[0] == recorder.rejected:
-                    self._notify(ftms.CONTROL_POINT, bytes([ftms.OpCode.RESPONSE, data[0], ftms.ResultCode.FAILED]))
-                else:
-                    await super().write_gatt_char(char_specifier, data, response)
-
-        self.opened += 1
         self.drop = on_disconnect
-        trainer = self.trainer = __Trainer()
+        trainer = SimulatedTrainer(erg=self.erg)
+        self.trainers.append(trainer)
         riding = asyncio.create_task(trainer.ride())
         try:
             yield trainer
@@ -82,7 +78,6 @@ async def test_typing_a_target_then_nudging() -> None:
         await _until(pilot, lambda: _text(app, "#target") == "Target: resistance 50%")
         await pilot.press("up")
         await _until(pilot, lambda: _text(app, "#target") == "Target: resistance 51%")
-    assert recorder.written == ["00", "07", "05c800", "05cd00", "046400", "046600"]
 
 
 async def test_letters_and_escape_in_the_entry_change_nothing() -> None:
@@ -104,10 +99,10 @@ async def test_reconnects_and_restores_the_target(monkeypatch: pytest.MonkeyPatc
     async with app.run_test() as pilot:
         await pilot.press("e", *"200", "enter")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
-        recorder.written.clear()
         recorder.drop()
-        await _until(pilot, lambda: recorder.written == ["00", "07", "05c800"])
-        assert (recorder.opened, recorder.closed) == (2, 1)
+        await _until(pilot, lambda: (recorder.opened, recorder.closed) == (2, 1))
+        await _until(pilot, lambda: _text(app, "DevicePane Label").startswith("●"))
+        assert _text(app, "#target") == "Target: ERG 200 W"
 
 
 async def test_device_pane_lists_the_trainer_only_while_connected() -> None:
@@ -176,12 +171,12 @@ async def test_a_dropped_strap_falls_back_to_the_trainer_heart_rate_and_leaves_t
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
         await _until(pilot, lambda: app.query_one("#heart-rate Digits", Digits).value == "151")
         assert "● Heart rate  Simulated strap  00:00:00:00:00:01  battery 85%" in _text(app, "DevicePane Label")
-        trainer.written.clear()
+        sent = len(trainer.received)
         strap.drop()
         await _until(pilot, lambda: app.query_one("#heart-rate Digits", Digits).value != "151")
         assert app.query_one("#heart-rate Digits", Digits).value != "--"  # the trainer's
         assert "○ Heart rate  Connection lost - retrying" in _text(app, "DevicePane Label")
-        assert (_text(app, "#target"), trainer.written, trainer.opened) == ("Target: ERG 200 W", [], 1)
+        assert (_text(app, "#target"), trainer.received[sent:], trainer.opened) == ("Target: ERG 200 W", [], 1)
 
 
 class PowerMeterRecorder:
@@ -284,7 +279,7 @@ def _matching_app(monkeypatch: pytest.MonkeyPatch, share: float) -> tuple[RideAp
 
 
 def _power_targets(recorder: Recorder) -> list[int]:
-    return [int.from_bytes(bytes.fromhex(write)[1:], "little") for write in recorder.written if write.startswith("05")]
+    return [target.watts for target in recorder.received if isinstance(target, Erg)]
 
 
 async def test_m_switches_power_match_off_and_on(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -339,9 +334,8 @@ async def test_space_pauses_the_workout_clock_and_the_trainer_keeps_its_target(m
         await pilot.press("q")
 
 
-def _resistance_targets(recorder: Recorder) -> list[int]:
-    """In tenths of a level; the simulated trainer has 200, so 1% is 2 tenths."""
-    return [int.from_bytes(bytes.fromhex(write)[1:], "little") for write in recorder.written if write.startswith("04")]
+def _resistance_targets(recorder: Recorder) -> list[float]:
+    return [target.percent for target in recorder.received if isinstance(target, Resistance)]
 
 
 async def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_again(
@@ -354,7 +348,7 @@ async def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_a
         await _until(pilot, lambda: _text(app, "#target").endswith(" · resistance 41%"))
         assert _text(app, "#target").startswith("200 W")  # the workout keeps running, as guidance
         assert _digits(app, "interval-left").startswith("0:5")
-        assert _resistance_targets(trainer) == [80, 82]
+        assert _resistance_targets(trainer) == [40, 41]
         assert _text(app, "#workout-state") == ""
         await pilot.press("e")
         assert not app.query_one(tui.TargetInput).display  # no watts to type
@@ -506,7 +500,7 @@ async def test_d_mid_ride_picks_another_trainer_which_takes_the_target_without_a
         await pilot.press("e", "r")  # the ride's keys do nothing here
         assert not app.screen_stack[0].query_one(tui.TargetInput).display
         await pilot.press("down", "enter")
-        await _until(pilot, lambda: new.written == ["00", "07", "05c800"])
+        await _until(pilot, lambda: new.received == [Erg(200)])
         assert remembered.load(path) == {Source.TRAINER: KnownDevice("AA:02", "KICKR CORE")}
         assert (old.opened, old.closed) == (1, 1)
         await _until(pilot, lambda: _picker_lines(app)[1] == "  KICKR CORE  in use")
