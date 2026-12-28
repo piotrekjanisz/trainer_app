@@ -11,6 +11,7 @@ from trainer_app.config import ConfigError, config_path, read_settings
 from trainer_app.devices import DEVICES
 from trainer_app.readings import Source
 from trainer_app.remembered import state_path
+from trainer_app.ride import Ride
 from trainer_app.rig import Rig
 from trainer_app.simulator import Demo
 from trainer_app.tui import RideApp
@@ -63,11 +64,10 @@ def main() -> None:
     workout = None if path is None else load_workout(path, settings.ftp)
     demo = _arguments(None).demo  # never reads or writes the remembered devices
     if demo:
-        RideApp(Rig.fixed(demo_connectors()), None, workout, settings.ftp).run()
+        RideApp(Ride(Rig.fixed(demo_connectors()), workout, settings.ftp)).run()
     else:
-        RideApp(
-            Rig.remembered(state_path(os.environ, windows), _bluetooth_connector), scan, workout, settings.ftp
-        ).run()
+        rig = Rig.remembered(state_path(os.environ, windows), _bluetooth_connector)
+        RideApp(Ride(rig, workout, settings.ftp), scan).run()
 
 
 if __name__ == "__main__":

@@ -43,6 +43,7 @@ class WorkoutView:
     interval_left: str  # "0:04", or "--" once the workout is over
     ending_soon: bool  # the interval clock warns of the next step
     elapsed: str  # the workout clock
+    duration: str  # the workout's whole length, as a clock: "1:00:00"
 
 
 @dataclass(frozen=True)
@@ -217,6 +218,7 @@ class RideControl:
             interval_left="--" if interval_left_s is None else clock(interval_left_s),
             ending_soon=ride.ending_soon(at),
             elapsed=clock(int(ride.elapsed_s(at))),
+            duration=clock(ride.duration_s),
         )
 
     def _want(self, mode: Mode) -> None:

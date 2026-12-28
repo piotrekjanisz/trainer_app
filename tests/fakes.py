@@ -6,8 +6,10 @@ from contextlib import asynccontextmanager
 
 from trainer_app import cps, ftms, hrs
 from trainer_app.bluetooth import Connector, DeviceNotFound, GattClient
+from trainer_app.modes import Mode
 from trainer_app.picker import Advertisement
 from trainer_app.readings import Source
+from trainer_app.simulator import SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
 
 
 class Nearby:
@@ -59,3 +61,79 @@ async def until(condition: Callable[[], bool]) -> None:
     async with asyncio.timeout(2):
         while not condition():
             await asyncio.sleep(0.001)
+
+
+class Recorder:
+    """Connects to simulated trainers that send data, recording the targets they were sent and how connections end."""
+
+    def __init__(self, erg: bool = True) -> None:
+        self.erg = erg
+        self.trainers: list[SimulatedTrainer] = []  # one per connection
+        self.closed = 0
+        self.drop: Callable[[], None] = lambda: None
+
+    @property
+    def opened(self) -> int:
+        return len(self.trainers)
+
+    @property
+    def trainer(self) -> SimulatedTrainer | None:
+        return self.trainers[-1] if self.trainers else None
+
+    @property
+    def received(self) -> list[Mode]:
+        """Over all connections."""
+        return [target for trainer in self.trainers for target in trainer.received]
+
+    @asynccontextmanager
+    async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        self.drop = on_disconnect
+        trainer = SimulatedTrainer(erg=self.erg)
+        self.trainers.append(trainer)
+        riding = asyncio.create_task(trainer.ride())
+        try:
+            yield trainer
+        finally:
+            riding.cancel()
+            self.closed += 1
+
+
+class StrapRecorder:
+    """Connects to simulated straps that send all the time, and can drop the current one."""
+
+    def __init__(self, heart_rate: int) -> None:
+        self.heart_rate = heart_rate
+        self.drop: Callable[[], None] = lambda: None
+        self.closed = 0
+
+    @asynccontextmanager
+    async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        self.drop = on_disconnect
+        strap = SimulatedStrap(heart_rate=lambda: self.heart_rate)
+        sending = asyncio.create_task(strap.ride())
+        try:
+            yield strap
+        finally:
+            sending.cancel()
+            self.closed += 1
+
+
+class PowerMeterRecorder:
+    """Connects to simulated power meters that send all the time, and can drop the current one."""
+
+    def __init__(self, power_w: int, cadence_rpm: float) -> None:
+        self.power_w = power_w
+        self.cadence_rpm = cadence_rpm
+        self.drop: Callable[[], None] = lambda: None
+        self.closed = 0
+
+    @asynccontextmanager
+    async def connect(self, on_disconnect: Callable[[], None]) -> AsyncIterator[GattClient]:
+        self.drop = on_disconnect
+        power_meter = SimulatedPowerMeter(power=lambda: self.power_w, cadence_rpm=self.cadence_rpm)
+        sending = asyncio.create_task(power_meter.ride())
+        try:
+            yield power_meter
+        finally:
+            sending.cancel()
+            self.closed += 1

@@ -1,7 +1,6 @@
 """Full-screen app for riding an FTMS trainer in ERG or resistance mode."""
 
 import asyncio
-import time
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from typing import ClassVar, Never
@@ -11,38 +10,25 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
-from textual.message import Message
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Digits, Footer, Input, Label, OptionList, Sparkline
 from textual.widgets.option_list import Option
 from textual.worker import Worker, WorkerCancelled
 
-from trainer_app import sensors
 from trainer_app.devices import DEVICES, SENSORS
-from trainer_app.link import Connected, Looking, Retrying, Session, Status
+from trainer_app.link import Connected, Looking, Retrying, Status
 from trainer_app.modes import Erg, Resistance
 from trainer_app.picker import Advertisement, Row, section
 from trainer_app.power_match import Correction, Learning, Level
-from trainer_app.readings import Sample, Source
-from trainer_app.ride_control import Notice, RideControl, WorkoutView
-from trainer_app.rig import Rig
-from trainer_app.trainer_session import TrainerSession
-from trainer_app.workout import Workout
-from trainer_app.workout_ride import clock
+from trainer_app.readings import Source
+from trainer_app.ride import Ride
+from trainer_app.ride_control import Notice, WorkoutView
 
-MATCH_PERIOD_S = 1.0  # power match learns, a workout moves on, and stale readings are replaced, at this pace
-CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; at MATCH_PERIOD_S they would skip some
+CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; once a second they would skip some
 
 
 # Passes on each advertisement seen, while it is entered.
 Scan = Callable[[Callable[[Advertisement], None]], AbstractAsyncContextManager[None]]
-
-
-class SampleReceived(Message):
-    def __init__(self, source: Source, sample: Sample) -> None:
-        super().__init__()
-        self.source = source
-        self.sample = sample
 
 
 class DevicePane(Vertical):
@@ -88,6 +74,11 @@ class Metric(Vertical):
         digits = self.query_one(Digits)
         if digits.value != text:  # the workout clocks ask 20 times a second
             digits.update(text)
+
+    def show_label(self, label: str) -> None:
+        if self._label != label:  # a label redraws, and lays the screen out again, when updated
+            self._label = label
+            self.query_one(Label).update(label)
 
 
 class TargetInput(Input):
@@ -148,10 +139,10 @@ class DevicePicker(ModalScreen[None]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close")]
 
-    def __init__(self, scan: Scan, rig: Rig) -> None:
+    def __init__(self, scan: Scan, ride: Ride) -> None:
         super().__init__()
         self._scan = scan
-        self._rig = rig
+        self._ride = ride
         self._seen: dict[str, Advertisement] = {}
         self._rows: dict[str, tuple[Source, Row]] = {}
 
@@ -180,8 +171,8 @@ class DevicePicker(ModalScreen[None]):
         shown: list[Option] = []
         for source, description in DEVICES.items():
             shown.append(Option(Text(description.label, style="bold"), disabled=True))
-            device = self._rig.chosen.get(source)
-            connected = isinstance(self._rig.statuses.get(source), Connected)
+            device = self._ride.chosen.get(source)
+            connected = isinstance(self._ride.statuses.get(source), Connected)
             seen = list(self._seen.values())
             for row in section(description.service, source in SENSORS, device, connected, seen):
                 key = f"{source.name}/{'' if row.device is None else row.device.address}"
@@ -199,9 +190,7 @@ class DevicePicker(ModalScreen[None]):
     def _picked(self, event: OptionList.OptionSelected) -> None:
         assert event.option.id is not None
         source, row = self._rows[event.option.id]
-        notice = self._rig.choose(source, row.device)
-        if notice is not None:
-            self.app.notify(notice.text, severity=notice.severity)
+        self._ride.choose(source, row.device)
 
 
 class RideApp(App[None]):
@@ -239,20 +228,15 @@ class RideApp(App[None]):
         Binding("ctrl+c", "quit", show=False, priority=True),
     ]
 
-    def __init__(
-        self, rig: Rig, scan: Scan | None = None, workout: Workout | None = None, ftp: int | None = None
-    ) -> None:
-        """`scan` is for the device picker, when the rig's devices can be chosen; `workout` is in watts."""
+    def __init__(self, ride: Ride, scan: Scan | None = None) -> None:
+        """`scan` is for the device picker, when the ride's devices can be chosen."""
         super().__init__()
-        self._rig = rig
-        self._scan = scan if rig.can_choose else None
-        self._workout = workout
-        self._control = RideControl(time.monotonic(), workout, ftp)
-        self._in_workout = workout is not None  # as last shown: the footer's keys change when it ends
-        self._trainer = TrainerSession(self._control, self._receive(Source.TRAINER), self._ride_changed)
+        self._ride = ride
+        self._scan = scan if ride.can_choose else None
+        self._in_workout = ride.view().workout is not None  # as last shown: the footer's keys change when it ends
         self._shown_text: dict[str, str] = {}
         self._shown_graph: tuple[float, ...] = ()
-        self._rig_worker: Worker[Never] | None = None  # runs the rig, which keeps its devices connected
+        self._ride_worker: Worker[Never] | None = None  # runs the ride, which keeps its devices connected
 
     def compose(self) -> ComposeResult:
         yield DevicePane()
@@ -266,8 +250,7 @@ class RideApp(App[None]):
             yield Metric("HEART RATE BPM", "{:.0f}", id="heart-rate")
         with Horizontal(id="workout-clocks"):
             yield Metric("INTERVAL LEFT", "{}", id="interval-left")
-            total = "" if self._workout is None else f" OF {clock(self._workout.duration_s)}"
-            yield Metric(f"ELAPSED{total}", "{}", id="elapsed")
+            yield Metric("ELAPSED", "{}", id="elapsed")
         yield Label(id="target")
         yield Label(id="workout-state")
         yield TargetInput()
@@ -277,11 +260,10 @@ class RideApp(App[None]):
     def on_mount(self) -> None:
         self._paint()
         self._show_devices()
-        self.set_interval(MATCH_PERIOD_S, self._tick)
         clocks = self._ride_screen.query_one("#workout-clocks")
         clocks.set_interval(CLOCK_PERIOD_S, self._show_clocks)  # stops with its widgets
-        self._rig_worker = self.run_worker(self._rig.run(swaps=self._control, listener=self, sessions=self))
-        if Source.TRAINER not in self._rig.chosen:
+        self._ride_worker = self.run_worker(self._ride.run(self))
+        if Source.TRAINER not in self._ride.chosen:
             self.action_pick_devices()
 
     @property
@@ -289,53 +271,46 @@ class RideApp(App[None]):
         """The ride's own screen, also while the picker is open in front of it."""
         return self.screen_stack[0]
 
-    def rig_changed(self) -> None:
-        """Shows the devices again, and wakes the trainer on every call, since a swap is not told apart.
+    def ride_changed(self) -> None:
+        """For the ride."""
+        self._paint()
 
-        After a swap, power match may have started afresh, so the target sent may change. After a mere status change
-        the trainer finds nothing new to send, so the wake costs no write.
-        """
+    def devices_changed(self) -> None:
+        """For the ride."""
         self._show_devices()
-        self._changed()
 
-    def session(self, source: Source) -> Session:
-        if source is Source.TRAINER:
-            return self._trainer.use
-        return sensors.session(SENSORS[source].start, self._receive(source))
+    def tell(self, notice: Notice) -> None:
+        """For the ride."""
+        self.notify(notice.text, severity=notice.severity)
 
     def _show_devices(self) -> None:
         if not self.is_running:  # connections still end while the screen is taken down on exit
             return
-        self._ride_screen.query_one(DevicePane).show(self._rig.statuses)
+        self._ride_screen.query_one(DevicePane).show(self._ride.statuses)
         if isinstance(self.screen, DevicePicker):
             self.screen.show_rows()
 
     def action_pick_devices(self) -> None:
         if self._scan is None or isinstance(self.screen, DevicePicker):
             return
-        self.push_screen(DevicePicker(self._scan, self._rig))
+        self.push_screen(DevicePicker(self._scan, self._ride))
 
     async def action_quit(self) -> None:
         """Disconnects before exiting, so the devices are free for the next app."""
-        if self._rig_worker is not None:
-            self._rig_worker.cancel()
+        if self._ride_worker is not None:
+            self._ride_worker.cancel()
             try:
-                await self._rig_worker.wait()
+                await self._ride_worker.wait()
             except WorkerCancelled:
                 pass
         self.exit()
 
     def action_nudge(self, up: bool) -> None:
-        self._tell(self._control.nudge(up, time.monotonic()))
-        self._changed()
+        self._ride.nudge(up)
 
     def action_ask_erg(self) -> None:
-        answer = self._control.erg(time.monotonic())
-        if answer is True:
+        if self._ride.erg():
             self._ride_screen.query_one(TargetInput).ask(Erg)
-        elif isinstance(answer, Notice):
-            self._tell(answer)
-        self._changed()
 
     def action_ask_resistance(self) -> None:
         self._ride_screen.query_one(TargetInput).ask(Resistance)
@@ -349,12 +324,10 @@ class RideApp(App[None]):
         return True
 
     def action_toggle_pause(self) -> None:
-        self._control.toggle_pause(time.monotonic())
-        self._changed()
+        self._ride.toggle_pause()
 
     def action_toggle_power_match(self) -> None:
-        self._control.toggle_power_match()
-        self._changed()
+        self._ride.toggle_power_match()
 
     @on(Input.Submitted)
     def _target_entered(self) -> None:
@@ -362,36 +335,12 @@ class RideApp(App[None]):
         target = entry.target()
         entry.close()
         if target is not None:
-            self._control.target(target, time.monotonic())
-            self._changed()
-
-    @on(SampleReceived)
-    def _record(self, message: SampleReceived) -> None:
-        self._control.record(message.source, message.sample, time.monotonic())
-        self._paint()  # a sample never moves the trainer's target, so the trainer is not woken
-
-    def _tick(self) -> None:
-        self._control.tick(time.monotonic())
-        self._changed()
-
-    def _changed(self) -> None:
-        """After anything that may change the trainer's target: shows it, and has the trainer take it on."""
-        self._paint()
-        self._trainer.wake()
-
-    def _ride_changed(self, notice: Notice | None) -> None:
-        """The ride changed through the trainer: on connecting, after a write, or on losing it."""
-        self._tell(notice)
-        self._paint()
-
-    def _tell(self, notice: Notice | None) -> None:
-        if notice is not None:
-            self.notify(notice.text, severity=notice.severity)
+            self._ride.target(target)
 
     def _paint(self) -> None:
         if not self.is_running:  # samples and timers still arrive while the screen is taken down on exit
             return
-        view = self._control.view(time.monotonic())
+        view = self._ride.view()
         screen = self._ride_screen
         screen.query_one("#power", Metric).show(view.shown.power_w)
         trainer_power = screen.query_one("#trainer-power", Metric)
@@ -436,7 +385,7 @@ class RideApp(App[None]):
 
     def _show_clocks(self) -> None:
         if self._in_workout and self.is_running:
-            workout = self._control.view(time.monotonic()).workout
+            workout = self._ride.view().workout
             if workout is not None:
                 self._show_workout(workout)
 
@@ -444,10 +393,6 @@ class RideApp(App[None]):
         interval_left = self._ride_screen.query_one("#interval-left", Metric)
         interval_left.show_text(workout.interval_left)
         interval_left.set_class(workout.ending_soon, "ending")
-        self._ride_screen.query_one("#elapsed", Metric).show_text(workout.elapsed)
-
-    def _receive(self, source: Source) -> Callable[[Sample], None]:
-        def __receive(sample: Sample) -> None:
-            self.post_message(SampleReceived(source, sample))
-
-        return __receive
+        elapsed = self._ride_screen.query_one("#elapsed", Metric)
+        elapsed.show_label(f"ELAPSED OF {workout.duration}")
+        elapsed.show_text(workout.elapsed)

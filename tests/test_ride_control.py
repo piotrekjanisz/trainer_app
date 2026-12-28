@@ -306,7 +306,7 @@ def test_target_w_and_in_target_follow_the_step_and_a_free_ride_step_has_neither
     control = _connected(workout=Workout("W", (Steady(10, Watts(200)), FreeRide(30))))
     bike = Bike(control)
     bike.ride(0, 0)  # the trainer has yet to get to 200 W
-    assert control.view(0).workout == WorkoutView("", 200, False, "0:10", True, "0:00")
+    assert control.view(0).workout == WorkoutView("", 200, False, "0:10", True, "0:00", "0:40")
     bike.ride(1, 4)
     workout = control.view(4).workout
     assert workout is not None and (workout.target_w, workout.in_target) == (200, True)
@@ -319,7 +319,7 @@ def test_the_workout_clocks_count_the_interval_down_and_the_workout_up_and_warn_
     control = _connected(workout=Workout("W", (Steady(14, Watts(200)), Steady(46, Watts(300)))))
     bike = Bike(control)
     bike.ride(0, 3)
-    assert control.view(3).workout == WorkoutView("", 200, True, "0:11", False, "0:03")
+    assert control.view(3).workout == WorkoutView("", 200, True, "0:11", False, "0:03", "1:00")
     bike.ride(4, 4)
     workout = control.view(4.5).workout
     assert workout is not None and (workout.interval_left, workout.ending_soon, workout.elapsed) == (
