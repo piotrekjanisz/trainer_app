@@ -4,7 +4,8 @@ Three variants of the ride screen in one pygame window, on the real Ride with th
 
     uv run --group prototype python -m trainer_app.prototype_gui [--variant A|B|C] [--free] [--at MM:SS] [--light]
 
-Left and right switch variants; the ride's keys are the terminal app's, plus t (light or dark) and f (full screen).
+Left and right switch variants; the ride's keys are the terminal app's, plus t (light or dark), f (full screen)
+and x (pretend trouble: a dropped sensor, and power match far off).
 """
 
 import argparse
@@ -88,6 +89,12 @@ class App:
     def nudge(self, up: bool) -> None:
         self.ride.nudge(up)
 
+    def devices(self) -> None:
+        self.picking = True
+
+    def full_screen(self) -> None:
+        pygame.display.toggle_fullscreen()
+
     def match(self) -> None:
         self.ride.toggle_power_match()
 
@@ -160,7 +167,9 @@ class App:
         elif char == "t":
             self.canvas.theme = LIGHT if self.canvas.theme is DARK else DARK
         elif char == "f":
-            pygame.display.toggle_fullscreen()
+            self.full_screen()
+        elif char == "x":
+            self.session.trouble = not self.session.trouble
         elif char == "q":
             self.running = False
 

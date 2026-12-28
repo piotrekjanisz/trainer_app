@@ -1,10 +1,12 @@
 """PROTOTYPE: pieces the variants share. Marks and controls only; each variant has a layout of its own."""
 
 import math
+from collections.abc import Callable
 
 import pygame
 
-from trainer_app.link import Connected
+from trainer_app.devices import DEVICES
+from trainer_app.link import Connected, Looking, Retrying
 from trainer_app.modes import Erg, Resistance
 from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.prototype_gui.canvas import Canvas, mix
@@ -50,7 +52,7 @@ def match_text(s: State) -> tuple[str, bool]:
 def devices(c: Canvas, s: State, x: float, y: float, size: float = 18, align_right: bool = False) -> None:
     """A dot and a name for each device: filled when connected."""
     names = {Source.TRAINER: "Trainer", Source.HEART_RATE_STRAP: "Heart rate", Source.POWER_METER: "Power meter"}
-    items = [(name, isinstance(s.ride.statuses.get(source), Connected)) for source, name in names.items()]
+    items = [(name, isinstance(s.statuses.get(source), Connected)) for source, name in names.items()]
     total = sum(c.width(name, size) + 42 for name, _ in items) - 24
     left = x - total if align_right else x
     for name, connected in items:
@@ -59,6 +61,36 @@ def devices(c: Canvas, s: State, x: float, y: float, size: float = 18, align_rig
         else:
             c.hollow_dot(left + 5, y - size * 0.32, 5, c["warn"], c["bg"])
         left += 18 + c.text(name, left + 18, y, size, c["ink2"] if connected else c["ink"]) + 24
+
+
+def device_cards(c: Canvas, s: State, right: float, y: float, action: Callable[[], object]) -> None:
+    """Each device: what it is, then its name and battery, or what is wrong. Press for the picker."""
+    width = 196.0
+    x = right - width * len(DEVICES)
+    if c.hover(x, y - 30, width * len(DEVICES), 66):
+        c.box(x - 6, y - 32, width * len(DEVICES) + 12, 70, c["surface"], 12)
+    c.click(x, y - 30, width * len(DEVICES), 66, action)
+    for source, device in DEVICES.items():
+        label = "Power meter" if source is Source.POWER_METER else device.label
+        match s.statuses.get(source):
+            case Connected(name, _, details):
+                c.dot(x + 12, y - 6, 6, c["good"])
+                battery = details.removeprefix("battery ") if details.startswith("battery ") else ""
+                room = width - 44 - (c.width(battery, 17) + 10 if battery else 0)
+                used = c.text(name, x + 28, y + 24, 17, c["ink3"], max_width=room)
+                c.text(battery, x + 38 + used, y + 24, 17, c["ink2"])
+            case Retrying(reason):
+                c.hollow_dot(x + 12, y - 6, 7, c["bad"], c["bg"])
+                label = f"{label}, retrying"
+                c.text(reason, x + 28, y + 24, 17, c["ink"], max_width=width - 36)
+            case Looking():
+                c.hollow_dot(x + 12, y - 6, 7, c["warn"], c["bg"])
+                c.text("Looking…", x + 28, y + 24, 17, c["ink2"])
+            case _:
+                c.hollow_dot(x + 12, y - 6, 7, c["ink3"], c["bg"])
+                c.text("Not chosen", x + 28, y + 24, 17, c["ink3"])
+        c.text(label, x + 28, y, 19, c["ink"], "bold")
+        x += width
 
 
 def metric(c: Canvas, label: str, value: str, unit: str, x: float, y: float, size: float, align: str = "l",

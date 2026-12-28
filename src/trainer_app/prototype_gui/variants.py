@@ -10,9 +10,11 @@ import math
 import pygame
 
 from trainer_app.modes import Erg, Resistance
+from trainer_app.power_match import Correction, Level
 from trainer_app.prototype_gui.canvas import Canvas, mix
 from trainer_app.prototype_gui.parts import (
     chart,
+    device_cards,
     devices,
     hms,
     match_text,
@@ -46,25 +48,28 @@ def _headline(s: State) -> str:
 def variant_a(c: Canvas, s: State, act) -> None:  # type: ignore[no-untyped-def]
     """Focus."""
     margin, foot = 56, c.h - 74
-    c.text(s.name, margin, 62, 26, c["ink"], "bold")
-    devices(c, s, c.w - margin, 60, align_right=True)
+    c.text(s.name, margin, 62, 26, c["ink"], "bold", max_width=420)
+    controls = foot - 58
+    _focus_controls(c, s, margin, controls, act)
 
-    strip_h = 92 if s.running else 110
-    strip_y = foot - strip_h - 8
+    strip_h = 88
+    strip_y = controls - strip_h - 22
     cy = 96 + (strip_y - 96) * 0.53
     radius = min(340.0, (strip_y - 110) * 0.55)
     cx = c.w / 2
     _gauge(c, s, cx, cy, radius)
+    device_cards(c, s, c.w - margin + 16, 52, act.devices)  # after the gauge, whose square reaches under it
 
-    c.number(whole(s.view.shown.power_w), cx, cy + 58, radius * 0.74, c["ink"], "c")
-    c.text("watts", cx, cy + 98, 24, c["ink3"], align="c")
+    c.number(whole(s.view.shown.power_w), cx, cy + radius * 0.17, radius * 0.7, c["ink"], "c")
+    c.text("watts", cx, cy + radius * 0.3, 24, c["ink3"], align="c")
     if s.target_w is not None:
         words, color = off_target(c, s)
         width = c.width(words, 26, "bold") + 26
-        c.dot(cx - width / 2 + 7, cy + radius * 0.56 - 9, 7, color)
-        c.text(words, cx - width / 2 + 26, cy + radius * 0.56, 26, c["ink"], "bold")
+        c.dot(cx - width / 2 + 7, cy + radius * 0.5 - 9, 7, color)
+        c.text(words, cx - width / 2 + 26, cy + radius * 0.5, 26, c["ink"], "bold")
     elif isinstance(s.mode, Resistance):
-        c.text(f"Resistance {s.mode.percent:.0f}%", cx, cy + radius * 0.56, 26, c["ink"], "bold", "c")
+        c.text(f"Resistance {s.mode.percent:.0f}%", cx, cy + radius * 0.5, 26, c["ink"], "bold", "c")
+    _match(c, s, cx, cy + radius * 0.74)
 
     # Left: time. Right: body. Both far enough out to stay clear of the gauge.
     time = _left(s) if s.running else hms(s.at)
@@ -82,8 +87,10 @@ def variant_a(c: Canvas, s: State, act) -> None:  # type: ignore[no-untyped-def]
         c.number(time, margin - 4, cy + 18, time_size, c["ink"])
         c.text("ridden", margin, cy + 60, 24, c["ink3"])
     right = c.w - margin
-    metric(c, "Cadence", whole(s.view.shown.cadence_rpm), "rpm", right, cy - 40, 104, "r")
-    metric(c, "Heart rate", whole(s.view.shown.heart_rate_bpm), "bpm", right, cy + 122, 104, "r")
+    metric(c, "Cadence", whole(s.view.shown.cadence_rpm), "rpm", right, cy - 74, 92, "r")
+    metric(c, "Heart rate", whole(s.view.shown.heart_rate_bpm), "bpm", right, cy + 62, 92, "r")
+    speed = s.view.shown.speed_kmh
+    metric(c, "Speed", "––" if speed is None else f"{speed:.1f}", "km/h", right, cy + 198, 92, "r")
 
     if s.running:
         chart(c, s, margin, strip_y, c.w - 2 * margin, strip_h, 0, s.total, bg=c["bg"], zones=True, axes=False,
@@ -97,6 +104,41 @@ def variant_a(c: Canvas, s: State, act) -> None:  # type: ignore[no-untyped-def]
     else:
         chart(c, s, margin, strip_y, c.w - 2 * margin, strip_h, max(0, s.at - 600), max(600, s.at), bg=c["bg"],
               zones=True, axes=False)
+
+
+def _match(c: Canvas, s: State, cx: float, y: float) -> None:
+    """The trainer's own power and power match, in the gauge's open end; only while a power meter is sending."""
+    if not s.view.show_trainer_power:
+        return
+    match, attention = match_text(s)
+    too_far = isinstance(s.view.match, Correction) and s.view.match.level is Level.ERROR
+    for x, label, value in ((cx - 62, "Trainer", f"{whole(s.view.trainer_power_w)} W"), (cx + 62, "Match", match)):
+        if label == "Match" and attention:
+            label = "Match, too far off" if too_far else "Match, far off"
+            c.dot(x - c.width(value, 24, "bold") / 2 - 14, y + 20, 6, c["bad"] if too_far else c["warn"])
+        c.text(label, x if value != match or not attention else x + 24, y, 17, c["ink3"], align="c")
+        c.text(value, x, y + 28, 24, c["ink"], "bold", "c")
+
+
+def _focus_controls(c: Canvas, s: State, x: float, y: float, act) -> None:  # type: ignore[no-untyped-def]
+    """The ride's controls on the left, the window's on the right."""
+    right = c.w - x
+    if s.running:
+        c.button("Resume" if s.paused else "Pause", x, y, 170, 54, act.pause, "space", primary=s.paused)
+        x += 194
+    c.button("−", x, y, 54, 54, lambda: act.nudge(False), size=30)
+    c.text(nudge_label(s), x + 116, y + 30, 26, c["ink"], "bold", "c")
+    c.text(nudge_name(s), x + 116, y + 50, 15, c["ink3"], align="c")
+    c.button("+", x + 178, y, 54, 54, lambda: act.nudge(True), size=30)
+    x += 256
+    # The mode in use is filled in, so resistance during a workout is not missed.
+    for label, key, width, mode, action in (("ERG", "e", 110, Erg, act.erg),
+                                            ("Resistance", "r", 172, Resistance, act.resistance)):
+        c.button(label, x, y, width, 54, action, key, primary=isinstance(s.mode, mode))
+        x += width + 12
+    c.button("Power match", x + 12, y, 200, 54, act.match, "m")
+    c.button("Full screen", right - 172, y, 172, 54, act.full_screen, "f")
+    c.button("Devices", right - 334, y, 150, 54, act.devices, "d")
 
 
 def _gauge(c: Canvas, s: State, cx: float, cy: float, radius: float) -> None:

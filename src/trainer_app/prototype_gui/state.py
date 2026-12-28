@@ -3,9 +3,11 @@
 import random
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from trainer_app.link import Retrying, Status
 from trainer_app.modes import Erg, Mode
+from trainer_app.power_match import Correction, Level
 from trainer_app.readings import Sample, Source
 from trainer_app.ride import Ride
 from trainer_app.ride_control import View
@@ -70,6 +72,7 @@ class State:
     index: int
     history: dict[int, float]  # smoothed power by second of `at`
     power: float = 0.0  # eased, for things that move
+    statuses: dict[Source, Status] = field(default_factory=dict)
 
     @property
     def block(self) -> Block | None:
@@ -111,6 +114,7 @@ class Session:
     history: dict[int, float] = field(default_factory=dict)
     recent: deque[tuple[float, float]] = field(default_factory=deque)
     eased: float = 0.0
+    trouble: bool = False  # pretend a sensor dropped and power match is far off, to see how that looks
 
     def __post_init__(self) -> None:
         self.demo = Demo()
@@ -171,8 +175,12 @@ class Session:
         blocks = [] if self.workout is None else _blocks(self.workout, intensity / 100)
         into = at if ride is None else ride.elapsed_s(at)
         self.eased += ((view.shown.power_w or 0) - self.eased) * 0.12
+        statuses = dict(self.ride.statuses)
+        if self.trouble:
+            statuses[Source.HEART_RATE_STRAP] = Retrying("Connection lost")
+            view = replace(view, match=Correction(-16.2, Level.ERROR))
         return State(
-            view=view, ride=self.ride, ftp=self.ftp, mode=control._wanted,
+            statuses=statuses, view=view, ride=self.ride, ftp=self.ftp, mode=control._wanted,
             name="Free ride" if self.workout is None else self.workout.name,
             running=ride is not None, paused=ride is not None and ride.paused(at), done=control._workout_done,
             intensity=intensity, at=into, total=0 if self.workout is None else self.workout.duration_s, blocks=blocks,
