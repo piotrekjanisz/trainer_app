@@ -1,17 +1,11 @@
 import asyncio
-from collections.abc import Callable
 
 import pytest
+from fakes import until
 
 from trainer_app import sensors, simulator
 from trainer_app.readings import Sample
 from trainer_app.simulator import SimulatedPowerMeter, SimulatedStrap
-
-
-async def _until(condition: Callable[[], bool]) -> None:
-    async with asyncio.timeout(2):
-        while not condition():
-            await asyncio.sleep(0.001)
 
 
 async def test_a_strap_passes_on_each_heart_rate_and_its_battery_is_shown() -> None:
@@ -19,7 +13,7 @@ async def test_a_strap_passes_on_each_heart_rate_and_its_battery_is_shown() -> N
     samples: list[Sample] = []
     details: list[str] = []
     using = asyncio.ensure_future(sensors.session(sensors.start_heart_rate, samples.append)(strap, details.append))
-    await _until(lambda: details == ["battery 85%"])
+    await until(lambda: details == ["battery 85%"])
     await strap.send()
     assert samples == [Sample(heart_rate_bpm=131)]
     assert not using.done()  # in use until cancelled
@@ -33,7 +27,7 @@ async def test_a_sensor_without_a_battery_level_still_passes_on_its_data(monkeyp
     details: list[str] = []
     using = asyncio.ensure_future(sensors.session(sensors.start_heart_rate, samples.append)(strap, details.append))
     sending = asyncio.create_task(strap.ride())
-    await _until(lambda: samples != [])
+    await until(lambda: samples != [])
     assert (samples[0], details) == (Sample(heart_rate_bpm=131), [])
     using.cancel()
     sending.cancel()

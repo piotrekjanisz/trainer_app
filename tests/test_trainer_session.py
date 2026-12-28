@@ -1,7 +1,7 @@
 import asyncio
-from collections.abc import Callable
 
 import pytest
+from fakes import until
 
 from trainer_app.modes import Erg
 from trainer_app.ride_control import Notice, RideControl
@@ -22,12 +22,6 @@ class Ride:
         self.session.wake()
 
 
-async def _until(condition: Callable[[], bool]) -> None:
-    async with asyncio.timeout(2):
-        while not condition():
-            await asyncio.sleep(0.001)
-
-
 @pytest.fixture
 def ride() -> Ride:
     return Ride()
@@ -35,7 +29,7 @@ def ride() -> Ride:
 
 async def _connected(ride: Ride, trainer: SimulatedTrainer) -> asyncio.Task[None]:
     using = asyncio.create_task(ride.session.use(trainer, lambda _: None))
-    await _until(lambda: ride.changes != [])  # on_ride_changed after connecting
+    await until(lambda: ride.changes != [])  # on_ride_changed after connecting
     return using
 
 
@@ -43,7 +37,7 @@ async def test_the_wanted_target_goes_out_to_the_trainer(ride: Ride) -> None:
     trainer = SimulatedTrainer()
     using = await _connected(ride, trainer)
     ride.want(Erg(200))
-    await _until(lambda: trainer.received == [Erg(200)])
+    await until(lambda: trainer.received == [Erg(200)])
     using.cancel()
 
 
@@ -51,7 +45,7 @@ async def test_a_trainer_without_erg_refuses_an_erg_target_and_the_rider_is_told
     trainer = SimulatedTrainer(erg=False)
     using = await _connected(ride, trainer)
     ride.want(Erg(200))
-    await _until(lambda: len(ride.changes) == 2)
+    await until(lambda: len(ride.changes) == 2)
     assert ride.changes[-1] == Notice("This trainer does not accept power targets (no ERG over FTMS)", "error")
     assert trainer.received == []
     using.cancel()
@@ -70,11 +64,11 @@ async def test_a_reconnected_trainer_is_sent_the_wanted_target_again(ride: Ride)
     first = SimulatedTrainer()
     using = await _connected(ride, first)
     ride.want(Erg(200))
-    await _until(lambda: first.received == [Erg(200)])
+    await until(lambda: first.received == [Erg(200)])
     using.cancel()
     await asyncio.gather(using, return_exceptions=True)
 
     second = SimulatedTrainer()
     using = asyncio.create_task(ride.session.use(second, lambda _: None))
-    await _until(lambda: second.received == [Erg(200)])
+    await until(lambda: second.received == [Erg(200)])
     using.cancel()

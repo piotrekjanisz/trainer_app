@@ -56,7 +56,7 @@ class SimulatedTrainer:
             self._target_w = watts
             self.received.append(Erg(watts))
         elif data[0] == ftms.OpCode.SET_TARGET_RESISTANCE:
-            (tenths,) = struct.unpack_from("<h" if len(data) == 3 else "<B", data, 1)
+            (tenths,) = struct.unpack_from("<h", data, 1)
             self._target_w = 60 + 400 * tenths / MAX_RESISTANCE_TENTHS
             self.received.append(Resistance(_RESISTANCE_RANGE.percent_of(tenths)))
         self._notify(ftms.CONTROL_POINT, bytes([ftms.OpCode.RESPONSE, data[0], ftms.ResultCode.SUCCESS]))

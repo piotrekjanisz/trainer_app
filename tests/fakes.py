@@ -1,5 +1,6 @@
-"""Fakes shared by the tests."""
+"""Fakes and helpers shared by the tests."""
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -51,3 +52,10 @@ def strap_ad(address: str, name: str) -> Advertisement:
 
 def meter_ad(address: str, name: str) -> Advertisement:
     return Advertisement(address, name, -65, frozenset({cps.CYCLING_POWER_SERVICE}))
+
+
+async def until(condition: Callable[[], bool]) -> None:
+    """Waits for `condition` to hold, letting other tasks run; fails after 2 s."""
+    async with asyncio.timeout(2):
+        while not condition():
+            await asyncio.sleep(0.001)
