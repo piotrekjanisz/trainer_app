@@ -7,7 +7,7 @@ from typing import ClassVar, Never
 
 from rich.text import Text
 from textual import on
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, RenderResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen, Screen
@@ -99,6 +99,9 @@ class _ClockTicks(AxisFormatter):
         return [clock(int(tick)) for tick in ticks]
 
 
+BRAILLE_FIRST, BRAILLE_LAST = "\u2800", "\u28ff"
+
+
 class PowerChartView(PlotWidget, can_focus=False):
     """The power chart, redrawn when it changes or the screen is resized. No zoom or pan: the keys are the ride's."""
 
@@ -125,6 +128,28 @@ class PowerChartView(PlotWidget, can_focus=False):
 
     def on_resize(self) -> None:
         self._draw()
+
+    def render(self) -> RenderResult:
+        rendered = super().render()
+        self._line_over_targets()
+        return rendered
+
+    def _line_over_targets(self) -> None:
+        """Gives the power line the target's colour behind it where it crosses a bar, which it would cut a hole in.
+
+        A character holds one colour on another: the line's braille dots replace the bar's block."""
+        if self.drawn is None:
+            return
+        canvas = self.query_one("#plot", Canvas)
+        for y in range(canvas.size.height):
+            for x in range(canvas.size.width):
+                char, style = canvas.get_pixel(x, y)
+                if not BRAILLE_FIRST <= char <= BRAILLE_LAST or " on " in style:
+                    continue
+                data_x, data_y = self.get_coordinate_from_pixel(x, y)
+                target_w = self.drawn.target_w_at(data_x)
+                if target_w is not None and target_w >= data_y:
+                    canvas.set_pixel(x, y, char, f"{style} on {self.TARGET_STYLE}")
 
     def _draw(self) -> None:
         columns = self.query_one("#plot", Canvas).size.width

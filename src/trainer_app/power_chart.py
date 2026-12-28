@@ -113,6 +113,10 @@ class Drawing:
     now: int | None
     x_ticks: tuple[float, ...]  # in seconds, on round minutes
 
+    def target_w_at(self, x: float) -> float | None:
+        """The height of the bar drawn at `x`; None where there is none."""
+        return next((bar.watts for bar in self.bars if abs(x - bar.x) <= bar.width / 2), None)
+
 
 def drawing(chart: Chart, columns: int) -> Drawing:
     """`chart` drawn `columns` characters wide: a ramp as a staircase of a bar per column, and the power averaged
