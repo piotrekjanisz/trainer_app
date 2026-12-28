@@ -1,6 +1,8 @@
 # Class diagram
 
-- **UI**: the screen and its widgets (`tui.py`)
+- **UI**: the screen and its widgets, which draw the ride's view and pass on the rider's keys (`tui.py`)
+- **RideWiring**: the one place that wires the rig, the trainer session and the ride control together, with the 1 s tick;
+  no UI (`ride.py`)
 - **Core**: what the rider can ask for, which source each metric shows, power match, workouts and riding them, riding
   as a whole (what the trainer is sent and what the screen shows), and the device picker's rows, independent of screen
   and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `workout.py`, `intervals_text.py`, `workout_ride.py`,
@@ -20,9 +22,9 @@ the trainer (`TRAINER`) and one `Sensor` per sensor (`SENSORS`); `DEVICES` has t
 classDiagram
     namespace UI {
         class RideApp {
-            +rig_changed()
-            +session(source) Session
-            -tick()
+            +ride_changed()
+            +devices_changed()
+            +tell(notice)
             -paint()
         }
         class DevicePane {
@@ -38,6 +40,29 @@ classDiagram
         class TargetInput {
             +ask(mode)
             +target()
+        }
+    }
+    namespace RideWiring {
+        class Ride {
+            +run(listener)
+            +view() View
+            +nudge(up)
+            +erg() bool
+            +target(mode)
+            +toggle_pause()
+            +toggle_power_match()
+            +choose(source, device)
+            +can_choose
+            +chosen
+            +statuses
+            +rig_changed()
+            +session(source) Session
+        }
+        class RideListener {
+            <<protocol>>
+            +ride_changed()
+            +devices_changed()
+            +tell(notice)
         }
     }
     namespace Core {
@@ -244,8 +269,11 @@ classDiagram
 
     RideApp *-- DevicePane
     RideApp *-- "0..1" DevicePicker : while choosing
-    RideApp --> Rig : runs, as its listener and sessions
-    DevicePicker --> Rig : chooses in
+    RideApp --> Ride : runs, paints, passes keys on
+    RideListener <|.. RideApp
+    Ride ..> RideListener : tells
+    Ride --> Rig : runs, as its listener and sessions
+    DevicePicker --> Ride : chooses in
     Rig --> KnownDevice : chosen, by Source
     Rig ..> RideControl : device_swapped
     Rig ..> stay_connected : one per device
@@ -255,7 +283,7 @@ classDiagram
     Row --> "0..1" KnownDevice
     RideApp *-- Metric
     RideApp *-- TargetInput
-    RideApp *-- RideControl
+    Ride *-- RideControl
     RideApp ..> View : shows
     RideApp ..> Notice : shows
     RideControl *-- Readings
@@ -274,8 +302,8 @@ classDiagram
     PowerMatch ..> Correction : reading
     Correction --> Level
     RideControl --> Mode : wanted, confirmed, sent
-    RideApp *-- TrainerSession : its trainer's session
-    RideApp ..> sensor_session : its sensors' sessions
+    Ride *-- TrainerSession : its trainer's session
+    Ride ..> sensor_session : its sensors' sessions
     TrainerSession --> RideControl : trainer_connected, next_write, write_finished, trainer_lost
     TrainerSession ..> Trainer : connects, one per use
     TrainerSession ..> Sample : Indoor Bike Data
