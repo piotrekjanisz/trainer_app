@@ -3,6 +3,8 @@ from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
+from fakes import until
+
 from trainer_app.bluetooth import DeviceNotFound, GattClient
 from trainer_app.link import Connected, Looking, Retrying, Status, stay_connected
 
@@ -24,15 +26,9 @@ class FakeConnector:
         yield cast(GattClient, Device())
 
 
-async def _until(condition: Callable[[], bool]) -> None:
-    async with asyncio.timeout(2):
-        while not condition():
-            await asyncio.sleep(0.001)
-
-
 async def _running(coroutine: Coroutine[Any, Any, Any], condition: Callable[[], bool]) -> asyncio.Task[Any]:
     task = asyncio.create_task(coroutine)
-    await _until(condition)
+    await until(condition)
     return task
 
 
@@ -66,7 +62,7 @@ async def test_a_dropped_device_ends_its_session_and_is_connected_again() -> Non
         stay_connected(connector, session, statuses.append, retry_delay_s=0), lambda: sessions == ["started"]
     )
     connector.drop()
-    await _until(lambda: sessions == ["started", "ended", "started"])
+    await until(lambda: sessions == ["started", "ended", "started"])
     task.cancel()
     assert statuses == [
         Looking(),

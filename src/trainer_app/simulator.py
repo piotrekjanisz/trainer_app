@@ -13,6 +13,7 @@ from bleak.exc import BleakError
 
 from trainer_app import cps, ftms, hrs
 from trainer_app.bluetooth import BATTERY_LEVEL, GattClient, NotifyCallback
+from trainer_app.modes import Erg, Mode, Resistance
 
 DATA_PERIOD_S = 0.5
 MAX_RESISTANCE_TENTHS = 200
@@ -27,6 +28,7 @@ _CHARACTERISTICS = {
     ftms.SUPPORTED_RESISTANCE_RANGE: struct.pack("<hhH", 0, MAX_RESISTANCE_TENTHS, 1),
     ftms.SUPPORTED_POWER_RANGE: struct.pack("<hhH", 0, MAX_POWER_W, 1),
 }
+_RESISTANCE_RANGE = ftms.ResistanceRange.parse(_CHARACTERISTICS[ftms.SUPPORTED_RESISTANCE_RANGE])
 # Speed (present when bit 0 is clear), cadence, power and heart rate.
 _DATA_FLAGS = 1 << 2 | 1 << 6 | 1 << 9
 
@@ -35,20 +37,28 @@ class SimulatedTrainer:
     name = "Simulated trainer"
     address = "00:00:00:00:00:00"
 
-    def __init__(self) -> None:
+    def __init__(self, erg: bool = True) -> None:
+        """Without `erg`, it takes resistance targets only."""
+        self._characteristics = dict(_CHARACTERISTICS)
+        if not erg:
+            self._characteristics[ftms.FEATURE] = struct.pack("<II", 0, 1 << 2)
         self._callbacks: dict[str, NotifyCallback] = {}
         self._target_w = 120.0
         self._power_w = 0.0
+        self.received: list[Mode] = []  # the targets it was sent, in the rider's terms
 
     async def read_gatt_char(self, char_specifier: str) -> bytearray:
-        return bytearray(_CHARACTERISTICS[char_specifier])
+        return bytearray(self._characteristics[char_specifier])
 
     async def write_gatt_char(self, char_specifier: str, data: bytes, response: bool) -> None:
         if data[0] == ftms.OpCode.SET_TARGET_POWER:
-            (self._target_w,) = struct.unpack_from("<h", data, 1)
+            (watts,) = struct.unpack_from("<h", data, 1)
+            self._target_w = watts
+            self.received.append(Erg(watts))
         elif data[0] == ftms.OpCode.SET_TARGET_RESISTANCE:
             (tenths,) = struct.unpack_from("<h", data, 1)
             self._target_w = 60 + 400 * tenths / MAX_RESISTANCE_TENTHS
+            self.received.append(Resistance(_RESISTANCE_RANGE.percent_of(tenths)))
         self._notify(ftms.CONTROL_POINT, bytes([ftms.OpCode.RESPONSE, data[0], ftms.ResultCode.SUCCESS]))
 
     async def start_notify(self, char_specifier: str, callback: NotifyCallback) -> None:

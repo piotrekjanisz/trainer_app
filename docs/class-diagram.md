@@ -6,14 +6,14 @@
   and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `workout.py`, `intervals_text.py`, `workout_ride.py`,
   `ride_control.py`, `picker.py`)
 - **DeviceConnection**: what each device is, the rig (the devices in use, swapped one pick at a time), which ones are
-  remembered, keeping each device connected, the FTMS, Heart
-  Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
-  `remembered.py`, `link.py`, `bluetooth.py`, `trainer.py`,
-  `strap.py`, `power_meter.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
+  remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the FTMS,
+  Heart Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
+  `remembered.py`, `link.py`, `bluetooth.py`, `trainer.py`, `trainer_session.py`,
+  `sensors.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
   library)
 
 `Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
-notation. `stay_connected`, `strap.connect` and `power_meter.connect` are functions, drawn as classes. `devices.py` holds one `Device` for
+notation. `stay_connected`, `sensors.session` and the sensors' `start_*` are functions, drawn as classes. `devices.py` holds one `Device` for
 the trainer (`TRAINER`) and one `Sensor` per sensor (`SENSORS`); `DEVICES` has them all, by `Source`.
 
 ```mermaid
@@ -22,8 +22,6 @@ classDiagram
         class RideApp {
             +rig_changed()
             +session(source) Session
-            -use_trainer(client, describe)
-            -use_sensor(source, sensor) Session
             -tick()
             -paint()
         }
@@ -164,7 +162,15 @@ classDiagram
             +simulated(demo) Connector
         }
         class Sensor {
-            +read(client, receive) battery
+            +start(client, on_sample, now)
+        }
+        class TrainerSession {
+            +wake()
+            +use(client, describe_device)
+        }
+        class sensor_session {
+            <<function>>
+            start, on_sample, now → Session
         }
         class stay_connected {
             <<function>>
@@ -186,13 +192,13 @@ classDiagram
             +set_power(range, watts)
             +set_resistance(range, percent)
         }
-        class strap_connect {
+        class start_heart_rate {
             <<function>>
-            client, on_heart_rate → battery
+            client, on_sample, now
         }
-        class power_meter_connect {
+        class start_power_meter {
             <<function>>
-            client, receive → battery
+            client, on_sample, now
         }
         class Cadence {
             +update(crank, at) rpm
@@ -268,14 +274,19 @@ classDiagram
     PowerMatch ..> Correction : reading
     Correction --> Level
     RideControl --> Mode : wanted, confirmed, sent
-    RideApp ..> Trainer : creates per connection
-    RideApp ..> Sensor : reads per connection
+    RideApp *-- TrainerSession : its trainer's session
+    RideApp ..> sensor_session : its sensors' sessions
+    TrainerSession --> RideControl : trainer_connected, next_write, write_finished, trainer_lost
+    TrainerSession ..> Trainer : connects, one per use
+    TrainerSession ..> Sample : Indoor Bike Data
+    sensor_session ..> Sensor : starts
+    sensor_session ..> GattClient : reads the battery
     DevicePane ..> Status
     DevicePane ..> Device : label
     Device <|-- Sensor
     Device ..> Demo : simulated
-    Sensor ..> strap_connect : heart-rate strap
-    Sensor ..> power_meter_connect : power meter
+    Sensor ..> start_heart_rate : heart-rate strap
+    Sensor ..> start_power_meter : power meter
     Readings ..> Source
     Readings ..> Sample
     Mode <|-- Free
@@ -295,9 +306,9 @@ classDiagram
     Trainer *-- Capabilities
     Trainer ..> Command : sends
     Trainer ..> IndoorBikeData : parses
-    strap_connect ..> GattClient
-    power_meter_connect ..> GattClient
-    power_meter_connect *-- Cadence
+    start_heart_rate ..> GattClient
+    start_power_meter ..> GattClient
+    start_power_meter *-- Cadence
     Capabilities o-- "0..1" PowerRange
     Capabilities o-- "0..1" ResistanceRange
     GattClient <|.. BleakClient : real

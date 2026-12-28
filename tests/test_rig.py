@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from fakes import Nearby, meter_ad, strap_ad, trainer_ad
+from fakes import Nearby, meter_ad, strap_ad, trainer_ad, until
 
 from trainer_app import remembered, rig
 from trainer_app.bluetooth import GattClient
@@ -64,12 +64,6 @@ async def _running(rig: Rig, ride: Ride) -> AsyncIterator[None]:
             running.cancel()
 
 
-async def _until(condition: Callable[[], bool]) -> None:
-    async with asyncio.timeout(2):
-        while not condition():
-            await asyncio.sleep(0.001)
-
-
 async def test_a_swap_ends_the_old_session_then_reports_the_swap_then_looks_for_the_new_device(
     tmp_path: Path,
 ) -> None:
@@ -79,9 +73,9 @@ async def test_a_swap_ends_the_old_session_then_reports_the_swap_then_looks_for_
     rig = Rig.remembered(path, nearby.connect)
     ride = Ride(rig)
     async with _running(rig, ride):
-        await _until(lambda: isinstance(rig.statuses.get(TRAINER), Connected))
+        await until(lambda: isinstance(rig.statuses.get(TRAINER), Connected))
         rig.choose(TRAINER, KnownDevice("AA:02", "KICKR"))
-        await _until(lambda: len(ride.events) == 4)
+        await until(lambda: len(ride.events) == 4)
         assert ride.events == [("started", TRAINER), ("ended", TRAINER), ("swapped", TRAINER), ("started", TRAINER)]
         assert nearby.connected == [(TRAINER, "AA:01"), (TRAINER, "AA:02")]
     swap = ride.timeline.index(("swapped", TRAINER))
@@ -107,10 +101,10 @@ async def test_none_for_a_sensor_forgets_it(tmp_path: Path) -> None:
     rig = Rig.remembered(path, _around().connect)
     ride = Ride(rig)
     async with _running(rig, ride):
-        await _until(lambda: isinstance(rig.statuses.get(STRAP), Connected))
+        await until(lambda: isinstance(rig.statuses.get(STRAP), Connected))
         rig.choose(STRAP, None)
         assert remembered.load(path) == {TRAINER: SUITO}  # at once, before the strap is let go
-        await _until(lambda: STRAP not in rig.statuses)
+        await until(lambda: STRAP not in rig.statuses)
         assert ("ended", STRAP) in ride.events
         assert ride.shown[-1].keys() == {TRAINER}
 
@@ -122,9 +116,9 @@ async def test_another_power_meter_is_a_swap(tmp_path: Path) -> None:
     rig = Rig.remembered(path, nearby.connect)
     ride = Ride(rig)
     async with _running(rig, ride):
-        await _until(lambda: isinstance(rig.statuses.get(METER), Connected))
+        await until(lambda: isinstance(rig.statuses.get(METER), Connected))
         rig.choose(METER, KnownDevice("CC:02", "Favero"))
-        await _until(lambda: ride.events.count(("started", METER)) == 2)
+        await until(lambda: ride.events.count(("started", METER)) == 2)
         assert ("swapped", METER) in ride.events
         assert ("ended", TRAINER) not in ride.events
         assert remembered.load(path)[METER] == KnownDevice("CC:02", "Favero")
@@ -138,7 +132,7 @@ async def test_picking_the_device_already_chosen_does_nothing(tmp_path: Path) ->
     rig = Rig.remembered(path, nearby.connect)
     ride = Ride(rig)
     async with _running(rig, ride):
-        await _until(lambda: isinstance(rig.statuses.get(TRAINER), Connected))
+        await until(lambda: isinstance(rig.statuses.get(TRAINER), Connected))
         rig.choose(TRAINER, SUITO)
         rig.choose(STRAP, None)
         await asyncio.sleep(0.05)
@@ -162,7 +156,7 @@ async def test_a_pick_that_cannot_be_remembered_is_used_with_a_warning(tmp_path:
     ride = Ride(rig)
     async with _running(rig, ride):
         notice = rig.choose(TRAINER, SUITO)
-        await _until(lambda: isinstance(rig.statuses.get(TRAINER), Connected))
+        await until(lambda: isinstance(rig.statuses.get(TRAINER), Connected))
     assert notice is not None
     assert notice.severity == "warning"
     assert notice.text.startswith("Cannot remember the devices: ")
@@ -174,7 +168,7 @@ async def test_devices_given_up_front_are_used_and_cannot_be_changed() -> None:
     rig = Rig.fixed({TRAINER: demo.trainer, STRAP: demo.strap})
     ride = Ride(rig)
     async with _running(rig, ride):
-        await _until(lambda: all(isinstance(rig.statuses.get(source), Connected) for source in (TRAINER, STRAP)))
+        await until(lambda: all(isinstance(rig.statuses.get(source), Connected) for source in (TRAINER, STRAP)))
         assert not rig.can_choose
         assert rig.chosen == {}
         with pytest.raises(RuntimeError):
@@ -200,10 +194,10 @@ async def test_two_quick_picks_are_both_applied_in_the_order_they_were_made(tmp_
     rig = Rig.remembered(path, nearby.connect)
     ride = Ride(rig)
     async with _running(rig, ride):
-        await _until(lambda: isinstance(rig.statuses.get(METER), Connected))
+        await until(lambda: isinstance(rig.statuses.get(METER), Connected))
         rig.choose(METER, KnownDevice("CC:02", "Favero"))
         rig.choose(METER, KnownDevice("CC:01", "Assioma"))
-        await _until(lambda: ride.events.count(("swapped", METER)) == 2 and ride.events[-1] == ("started", METER))
+        await until(lambda: ride.events.count(("swapped", METER)) == 2 and ride.events[-1] == ("started", METER))
         assert [address for source, address in nearby.connected if source is METER][-1] == "CC:01"
     assert remembered.load(path)[METER] == KnownDevice("CC:01", "Assioma")
 
@@ -218,7 +212,7 @@ async def test_a_remembered_device_not_around_is_retried_and_never_replaced_by_a
     the_rig = Rig.remembered(path, nearby.connect)
     ride = Ride(the_rig)
     async with _running(the_rig, ride):
-        await _until(lambda: nearby.connected.count((STRAP, "BB:09")) >= 2)
+        await until(lambda: nearby.connected.count((STRAP, "BB:09")) >= 2)
         assert {address for source, address in nearby.connected if source is STRAP} == {"BB:09"}
         assert Retrying("BB:09 is not around") in [shown.get(STRAP) for shown in ride.shown]
         assert ("started", STRAP) not in ride.events
