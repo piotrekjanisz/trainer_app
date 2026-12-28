@@ -141,6 +141,8 @@ def test_the_x_axis_has_at_most_8_ticks_on_round_minutes() -> None:
     assert ticks(100, 700) == (120, 240, 360, 480, 600)  # the rolling 10 minutes: every 2 min
 
 
-def test_the_drawing_says_how_high_the_target_is_under_any_point_and_none_in_a_gap() -> None:
+def test_the_drawing_says_how_high_the_target_is_under_any_point_none_in_a_gap_and_the_later_bar_where_two_meet() -> (
+    None
+):
     drawn = drawing(_chart(target=(Block(0, 20, 100, 200), Block(40, 50, 250, 250))), columns=10)
-    assert [drawn.target_w_at(x) for x in (3, 12, 30, 45, 50.1)] == [125, 175, None, 250, None]
+    assert [drawn.target_w_at(x) for x in (3, 10, 12, 30, 45, 50.1)] == [125, 175, 175, None, 250, None]

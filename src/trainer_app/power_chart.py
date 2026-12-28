@@ -114,8 +114,9 @@ class Drawing:
     x_ticks: tuple[float, ...]  # in seconds, on round minutes
 
     def target_w_at(self, x: float) -> float | None:
-        """The height of the bar drawn at `x`; None where there is none."""
-        return next((bar.watts for bar in self.bars if abs(x - bar.x) <= bar.width / 2), None)
+        """The height of the bar drawn at `x`, the later one where two meet, as it is drawn over the other; None where
+        there is none."""
+        return next((bar.watts for bar in reversed(self.bars) if abs(x - bar.x) <= bar.width / 2), None)
 
 
 def drawing(chart: Chart, columns: int) -> Drawing:

@@ -105,7 +105,7 @@ BRAILLE_FIRST, BRAILLE_LAST = "\u2800", "\u28ff"
 class PowerChartView(PlotWidget, can_focus=False):
     """The power chart, redrawn when it changes or the screen is resized. No zoom or pan: the keys are the ride's."""
 
-    TARGET_STYLE = "grey42"
+    TARGET_COLOUR = "grey30"
     POWER_STYLE = "bold yellow"
     NOW_STYLE = "bold red"
 
@@ -131,25 +131,26 @@ class PowerChartView(PlotWidget, can_focus=False):
 
     def render(self) -> RenderResult:
         rendered = super().render()
-        self._line_over_targets()
+        self._lines_over_targets()
         return rendered
 
-    def _line_over_targets(self) -> None:
-        """Gives the power line the target's colour behind it where it crosses a bar, which it would cut a hole in.
+    def _lines_over_targets(self) -> None:
+        """Gives the power line and the now line the target's colour behind them where they cross a bar, which they would
+        cut a hole in.
 
-        A character holds one colour on another: the line's braille dots replace the bar's block."""
+        A character holds one colour on another: a line's character replaces the bar's block, which fills it."""
         if self.drawn is None:
             return
         canvas = self.query_one("#plot", Canvas)
         for y in range(canvas.size.height):
             for x in range(canvas.size.width):
                 char, style = canvas.get_pixel(x, y)
-                if not BRAILLE_FIRST <= char <= BRAILLE_LAST or " on " in style:
+                is_line = BRAILLE_FIRST <= char <= BRAILLE_LAST or style == self.NOW_STYLE
+                if not is_line or " on " in style:
                     continue
-                data_x, data_y = self.get_coordinate_from_pixel(x, y)
-                target_w = self.drawn.target_w_at(data_x)
-                if target_w is not None and target_w >= data_y:
-                    canvas.set_pixel(x, y, char, f"{style} on {self.TARGET_STYLE}")
+                target_w = self.drawn.target_w_at(self.get_coordinate_from_pixel(x, y)[0])
+                if target_w is not None and y >= self.get_pixel_from_coordinate(0, target_w)[1]:  # the bar's top row
+                    canvas.set_pixel(x, y, char, f"{style} on {self.TARGET_COLOUR}")
 
     def _draw(self) -> None:
         columns = self.query_one("#plot", Canvas).size.width
@@ -161,13 +162,12 @@ class PowerChartView(PlotWidget, can_focus=False):
         self.set_ylimits(0, drawn.y_max)
         self.set_x_formatter(_ClockTicks(drawn.x_ticks))
         if drawn.bars:
-            overlap_s = (drawn.x_max - drawn.x_min) / columns / 2  # a bar ending mid-character leaves no gap
             self.bar(
-                [bar.x + overlap_s / 2 for bar in drawn.bars],
+                [bar.x for bar in drawn.bars],
                 [bar.watts for bar in drawn.bars],
-                width=[bar.width + overlap_s for bar in drawn.bars],
-                bar_style=self.TARGET_STYLE,
-                hires_mode=HiResMode.HALFBLOCK,  # a bar fills whole characters: one drawn over another leaves no gap
+                width=[bar.width for bar in drawn.bars],
+                bar_style=f"{self.TARGET_COLOUR} on {self.TARGET_COLOUR}",  # filled whatever the font's block
+                hires_mode=None,  # whole characters, so the line over a bar can take its colour behind it exactly
             )
         for line in drawn.lines:
             xs, ys = zip(*line, strict=True)
