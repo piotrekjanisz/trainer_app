@@ -86,7 +86,7 @@ def variant_a(c: Canvas, s: State, act) -> None:  # type: ignore[no-untyped-def]
     metric(c, "Heart rate", whole(s.view.shown.heart_rate_bpm), "bpm", right, cy + 122, 104, "r")
 
     if s.running:
-        chart(c, s, margin, strip_y, c.w - 2 * margin, strip_h, 0, s.total, bg=c["bg"], zones=False, axes=False,
+        chart(c, s, margin, strip_y, c.w - 2 * margin, strip_h, 0, s.total, bg=c["bg"], zones=True, axes=False,
               line=1.8)
         c.text(f"{hms(s.at)} of {hms(s.total)}", margin, strip_y - 24, 20, c["ink2"])
         states = ["Paused"] if s.paused else []
@@ -96,7 +96,7 @@ def variant_a(c: Canvas, s: State, act) -> None:  # type: ignore[no-untyped-def]
         c.text(state, right, strip_y - 24, 20, c["ink"], "bold", "r")
     else:
         chart(c, s, margin, strip_y, c.w - 2 * margin, strip_h, max(0, s.at - 600), max(600, s.at), bg=c["bg"],
-              zones=False, axes=False)
+              zones=True, axes=False)
 
 
 def _gauge(c: Canvas, s: State, cx: float, cy: float, radius: float) -> None:
