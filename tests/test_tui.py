@@ -9,6 +9,7 @@ import pytest
 from fakes import Nearby, PowerMeterRecorder, Recorder, strap_ad, trainer_ad
 from textual.pilot import Pilot
 from textual.widgets import Digits, Label, OptionList, Sparkline
+from textual.widgets._footer import FooterKey
 
 from trainer_app import power_match, readings, remembered, rig, simulator, tui, workout_ride
 from trainer_app.bluetooth import GattClient
@@ -34,17 +35,25 @@ def _text(app: RideApp, selector: str) -> str:
     return str(app.query_one(selector, Label).render())
 
 
-async def test_typing_a_target_then_nudging() -> None:
+def _footer_arrows(app: RideApp) -> list[str]:
+    """The arrow keys the ride's footer shows, also while the picker is open in front of it."""
+    keys = [key.key for key in app.screen_stack[0].query(FooterKey)]
+    return [key for key in keys if key in ("left", "right", "up", "down")]
+
+
+async def test_left_and_right_change_the_power_and_up_and_down_the_resistance_each_shown_only_when_it_works() -> None:
     recorder = Recorder()
     app = RideApp(Ride(Rig.fixed({Source.TRAINER: recorder.connect})))
     async with app.run_test() as pilot:
+        await _until(pilot, lambda: len(app.query(FooterKey)) > 0)
+        assert _footer_arrows(app) == []
         await pilot.press("e", "2", "0", "0", "enter")
-        await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 200 W")
-        await pilot.press("up")
+        await _until(pilot, lambda: _footer_arrows(app) == ["left", "right"])
+        await pilot.press("right", "right", "left", "up", "plus")
         await _until(pilot, lambda: _text(app, "#target") == "Target: ERG 205 W")
         await pilot.press("r", "5", "0", "enter")
-        await _until(pilot, lambda: _text(app, "#target") == "Target: resistance 50%")
-        await pilot.press("up")
+        await _until(pilot, lambda: _footer_arrows(app) == ["up", "down"])
+        await pilot.press("up", "up", "down", "right", "minus")
         await _until(pilot, lambda: _text(app, "#target") == "Target: resistance 51%")
 
 
@@ -232,7 +241,7 @@ async def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_a
         await pilot.press("e")
         assert not app.query_one(tui.TargetInput).display  # no watts to type
         await _until(pilot, lambda: _power_targets(trainer) == [200, 200])
-        await pilot.press("up", "up")
+        await pilot.press("right", "right")
         await _until(pilot, lambda: _power_targets(trainer)[-1] == 204)
         assert _text(app, "#workout-state") == "intensity 102%"
         await pilot.press("q")
@@ -398,6 +407,25 @@ async def test_the_workout_clock_keeps_going_while_the_picker_is_open(tmp_path: 
         await _until(pilot, lambda: isinstance(app.screen, DevicePicker))
         elapsed = app.screen_stack[0].query_one("#elapsed").query_one(Digits)
         await _until(pilot, lambda: elapsed.value == "0:02")
+        await pilot.press("q")
+
+
+async def test_the_footers_keys_follow_the_workouts_steps_also_behind_the_picker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)
+    path = tmp_path / "devices.json"
+    remembered.save(path, {Source.TRAINER: KnownDevice("AA:01", "SUITO 123")})
+    nearby = Nearby((trainer_ad("AA:01", "SUITO 123"), Recorder().connect))
+    workout = Workout("W", (Steady(2, Watts(200)), FreeRide(2), Steady(60, Watts(200))))
+    app = RideApp(Ride(Rig.remembered(path, nearby.connect), workout, tick_s=TICK_S), nearby.scan)
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _footer_arrows(app) == ["left", "right"])
+        await _until(pilot, lambda: _footer_arrows(app) == ["left", "right", "up", "down"])
+        await pilot.press("d")
+        await _until(pilot, lambda: _ride_text(app, "#target").startswith("200 W"))
+        await pilot.press("escape")
+        await _until(pilot, lambda: _footer_arrows(app) == ["left", "right"])
         await pilot.press("q")
 
 

@@ -8,7 +8,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Literal
 
-from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged
+from trainer_app.modes import Erg, Free, Mode, Resistance, describe, nudged_erg, nudged_resistance
 from trainer_app.power_match import Correction, Learning, PowerMatch
 from trainer_app.readings import Readings, Sample, Source
 from trainer_app.trainer import Capabilities, Rejected
@@ -55,6 +55,8 @@ class View:
     power_graph: tuple[float, ...]  # the power shown, oldest first
     match: Learning | Correction | None  # the MATCH metric; None hides it
     workout: WorkoutView | None  # None while no workout is running
+    power_adjustable: bool  # whether nudge_power has anything to change right now
+    resistance_adjustable: bool  # and nudge_resistance
 
 
 class RideControl:
@@ -117,17 +119,21 @@ class RideControl:
         self._follow_ride(at, rider=True)
         return False
 
-    def nudge(self, up: bool, at: float) -> Notice | None:
-        """Up and down: the target, or during a workout the intensity in ERG and the resistance otherwise."""
+    def nudge_power(self, up: bool, at: float) -> None:
+        """Left and right: the watts in ERG, or during a workout the intensity, in resistance mode too."""
         if self._ride is not None:
-            self._ride.nudge(up, at, self._resistance_step_percent)
+            self._ride.nudge_intensity(up)
+            self._follow_ride(at)
+        elif isinstance(self._wanted, Erg):
+            self._want(nudged_erg(self._wanted, up))
+
+    def nudge_resistance(self, up: bool, at: float) -> None:
+        """Up and down: the resistance, in resistance mode or a free-ride step."""
+        if self._ride is not None and self._resistance_adjustable(at):
+            self._ride.nudge_resistance(up, self._resistance_step_percent)
             self._follow_ride(at, rider=True)
-            return None
-        target = nudged(self._wanted, up, self._resistance_step_percent)
-        if target is None:
-            return Notice("Pick a mode first: e for ERG, r for resistance", "warning")
-        self._want(target)
-        return None
+        elif self._ride is None and isinstance(self._wanted, Resistance):
+            self._want(nudged_resistance(self._wanted, up, self._resistance_step_percent))
 
     def toggle_pause(self, at: float) -> None:
         """Space: pauses the workout clock, or resumes it; nothing without a workout."""
@@ -196,7 +202,14 @@ class RideControl:
             power_graph=tuple(self._power_graph),
             match=self._power_match.reading(),
             workout=None if self._ride is None else self._workout_view(self._ride, at),
+            power_adjustable=self._ride is not None or isinstance(self._wanted, Erg),
+            resistance_adjustable=self._resistance_adjustable(at),
         )
+
+    def _resistance_adjustable(self, at: float) -> bool:
+        """In resistance mode or a free-ride step; a workout just over leaves its last target."""
+        wanted = None if self._ride is None else self._ride.wanted(at)
+        return isinstance(self._wanted if wanted is None else wanted, Resistance)
 
     def _target_line(self, at: float) -> str:
         matched = " · matched" if isinstance(self._wanted, Erg) and self._power_match.matched else ""

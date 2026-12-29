@@ -79,10 +79,14 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 |---|---|
 | `e` | ERG: type the watts, Enter |
 | `r` | resistance: type the percentage of the trainer's range, Enter |
-| up / down, `+` / `-` | +-5 W in ERG, +-1% in resistance mode (or one trainer level, if that is coarser) |
+| left / right | power: +-5 W in ERG |
+| up / down | resistance: +-1% in resistance mode (or one trainer level, if that is coarser) |
 | `m` | power match off (ERG holds the trainer's watts) or back on; it keeps learning while off |
 | `d` | the device picker (see [Choosing devices](#choosing-devices)); the ride's keys do nothing while it is open |
 | `q` | disconnect and quit |
+
+Without a workout, left and right only work in ERG and up and down only in resistance mode. The footer
+shows the pair that works right now, and neither until you pick a mode.
 
 The Devices pane shows each device and where its connection stands, with the strap's battery level when it reports
 one. If the trainer drops, the app reconnects and restores your target.
@@ -124,7 +128,8 @@ it), and also resumes a clock that paused by itself. The trainer keeps its targe
 
 | Key, during a workout | |
 |---|---|
-| up / down | ERG: intensity +-1% (50-150%, 100% at every start), which scales every target. In resistance mode or a `freeride` step: resistance, as without a workout |
+| left / right | intensity +-1% (50-150%, 100% at every start), which scales every target: also in resistance mode, and in a `freeride` step for the steps to come |
+| up / down | in resistance mode or a `freeride` step: resistance, as without a workout |
 | `r` | resistance mode: type the percentage; the workout keeps running and shows its target as guidance |
 | `e` | back to ERG at the workout's target (nothing to type) |
 | `space` | pause or resume the workout clock |
@@ -140,7 +145,7 @@ paused, and the intensity when it is not 100%. TARGET W, next to POWER, is the c
 in target: the last 3 s of the power shown average within 5% of it.
 
 At the end the trainer keeps the last target, the line reads `Workout done`, and you are back in manual control:
-up and down are +-5 W in ERG again. The ride is not recorded.
+left and right are +-5 W in ERG again. The ride is not recorded.
 
 ## Develop
 

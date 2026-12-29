@@ -35,9 +35,9 @@ None of these formats describes resistance.
 - **The workout clock follows the rider**: it starts on the first pedal stroke and pauses by itself when the rider
   stops pedalling, as well as on `space`. The trainer keeps its target while paused, so nothing changes under the
   rider when they stop briefly.
-- **The rider stays in control without editing the workout**: up and down change the intensity (1% steps, 50-150%)
-  in ERG, `r` and `e` switch between resistance and ERG while the workout keeps running. There is no key to skip a
-  step: it is too easy to press by mistake mid-interval.
+- **The rider stays in control without editing the workout**: left and right change the intensity (1% steps, 50-150%),
+  up and down the resistance in resistance mode and free-ride steps, `r` and `e` switch between resistance and ERG
+  while the workout keeps running. There is no key to skip a step: it is too easy to press by mistake mid-interval.
 - **Loaded with `--workout FILE`.** No library, no picker, no editor, no recording of the ride.
 
 ## Consequences
