@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
 from typing import ClassVar, Never
 
 from rich.text import Text
@@ -22,9 +23,13 @@ from trainer_app.picker import Advertisement, Row, section
 from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.readings import Source
 from trainer_app.ride import Ride
-from trainer_app.ride_control import Notice, WorkoutView
+from trainer_app.ride_control import Notice, View, WorkoutView
 
 CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; once a second they would skip some
+
+# Each pair of keys is one entry in the footer.
+POWER_KEYS = Binding.Group("Power ±", compact=True)
+RESISTANCE_KEYS = Binding.Group("Resistance ±", compact=True)
 
 
 # Passes on each advertisement seen, while it is entered.
@@ -193,6 +198,19 @@ class DevicePicker(ModalScreen[None]):
         self._ride.choose(source, row.device)
 
 
+@dataclass(frozen=True)
+class _Keys:
+    """The ride's keys that only work some of the time: whether each does right now."""
+
+    power: bool
+    resistance: bool
+    pause: bool
+
+    @classmethod
+    def of(cls, view: View) -> _Keys:
+        return cls(view.power_adjustable, view.resistance_adjustable, pause=view.workout is not None)
+
+
 class RideApp(App[None]):
     TITLE = "trainer_app"
     ENABLE_COMMAND_PALETTE = False
@@ -217,8 +235,10 @@ class RideApp(App[None]):
     Sparkline { height: 1fr; min-height: 2; max-height: 10; margin: 1; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("up,plus", "nudge(True)", "Harder", key_display="↑"),
-        Binding("down,minus", "nudge(False)", "Easier", key_display="↓"),
+        Binding("left", "nudge_power(False)", "Less power", key_display="←", group=POWER_KEYS),
+        Binding("right", "nudge_power(True)", "More power", key_display="→", group=POWER_KEYS),
+        Binding("up", "nudge_resistance(True)", "More resistance", key_display="↑", group=RESISTANCE_KEYS),
+        Binding("down", "nudge_resistance(False)", "Less resistance", key_display="↓", group=RESISTANCE_KEYS),
         Binding("e", "ask_erg", "ERG"),
         Binding("r", "ask_resistance", "Resistance"),
         Binding("space", "toggle_pause", "Pause"),
@@ -233,7 +253,7 @@ class RideApp(App[None]):
         super().__init__()
         self._ride = ride
         self._scan = scan if ride.can_choose else None
-        self._in_workout = ride.view().workout is not None  # as last shown: the footer's keys change when it ends
+        self._keys = _Keys.of(ride.view())  # as last shown: the footer changes with them
         self._shown_text: dict[str, str] = {}
         self._shown_graph: tuple[float, ...] = ()
         self._ride_worker: Worker[Never] | None = None  # runs the ride, which keeps its devices connected
@@ -305,8 +325,11 @@ class RideApp(App[None]):
                 pass
         self.exit()
 
-    def action_nudge(self, up: bool) -> None:
-        self._ride.nudge(up)
+    def action_nudge_power(self, up: bool) -> None:
+        self._ride.nudge_power(up)
+
+    def action_nudge_resistance(self, up: bool) -> None:
+        self._ride.nudge_resistance(up)
 
     def action_ask_erg(self) -> None:
         if self._ride.erg():
@@ -316,9 +339,13 @@ class RideApp(App[None]):
         self._ride_screen.query_one(TargetInput).ask(Resistance)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        """Space only does something, and is only shown, while a workout is running; d only when choosing devices."""
+        """A key that has nothing to do right now does nothing and is not shown."""
         if action == "toggle_pause":
-            return self._in_workout
+            return self._keys.pause
+        if action == "nudge_power":
+            return self._keys.power
+        if action == "nudge_resistance":
+            return self._keys.resistance
         if action == "pick_devices":
             return self._scan is not None
         return True
@@ -363,8 +390,9 @@ class RideApp(App[None]):
             self._show_text("#workout-state", view.workout.states_line)
             target.show(view.workout.target_w)
             target.set_class(view.workout.in_target, "in-target")
-        if (view.workout is not None) != self._in_workout:
-            self._in_workout = view.workout is not None
+        keys = _Keys.of(view)
+        if keys != self._keys:
+            self._keys = keys
             self.refresh_bindings()
 
     def _show_text(self, selector: str, text: str) -> None:
@@ -384,7 +412,7 @@ class RideApp(App[None]):
                 metric.show_text(f"{percent:+.1f}%{'!' if level is Level.ERROR else ''}")
 
     def _show_clocks(self) -> None:
-        if self._in_workout and self.is_running:
+        if self._keys.pause and self.is_running:
             workout = self._ride.view().workout
             if workout is not None:
                 self._show_workout(workout)

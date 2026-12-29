@@ -58,24 +58,54 @@ def test_one_write_at_a_time_and_a_change_made_while_it_is_out_is_sent_next() ->
     control.target(Erg(200), at=0)
     first = control.next_write(0)
     assert first is not None
-    control.nudge(up=True, at=0)
-    control.nudge(up=True, at=0)
+    control.nudge_power(up=True, at=0)
+    control.nudge_power(up=True, at=0)
     assert control.next_write(0) is None
     control.write_finished(first, Erg(200))
     assert _settle(control, 0) == [Erg(210)]
     assert control.view(0).target_line == "Target: ERG 210 W"
 
 
-def test_up_and_down_move_erg_by_5_w_and_resistance_by_the_trainers_step_at_least_1_percent() -> None:
+def _adjustable(control: RideControl, at: float) -> tuple[bool, bool]:
+    """Whether the power and the resistance can be changed right now: the pairs of keys to show."""
+    view = control.view(at)
+    return view.power_adjustable, view.resistance_adjustable
+
+
+def test_in_erg_the_power_moves_by_5_w_and_there_is_no_resistance_to_change() -> None:
+    control = _connected()
+    control.target(Erg(200), at=0)
+    assert _adjustable(control, 0) == (True, False)
+    control.nudge_power(up=True, at=0)
+    assert _settle(control, 0) == [Erg(205)]
+    control.nudge_power(up=False, at=0)
+    control.nudge_power(up=False, at=0)
+    assert _settle(control, 0) == [Erg(195)]
+    control.nudge_resistance(up=True, at=0)
+    assert _settle(control, 0) == []
+    assert control.view(0).target_line == "Target: ERG 195 W"
+
+
+def test_in_resistance_mode_the_resistance_moves_by_1_percent_and_there_is_no_power_to_change() -> None:
+    control = _connected()
+    control.target(Resistance(50), at=0)
+    assert _adjustable(control, 0) == (False, True)
+    control.nudge_resistance(up=True, at=0)
+    assert _settle(control, 0) == [Resistance(51)]
+    control.nudge_resistance(up=False, at=0)
+    control.nudge_resistance(up=False, at=0)
+    assert _settle(control, 0) == [Resistance(49)]
+    control.nudge_power(up=True, at=0)
+    assert _settle(control, 0) == []
+    assert control.view(0).target_line == "Target: resistance 49%"
+
+
+def test_the_resistance_moves_by_the_trainers_own_step_when_that_is_more_than_1_percent() -> None:
     coarse = Capabilities(resistance=ftms.ResistanceRange(0, 200, 5), power=ftms.PowerRange(0, 900))  # 2.5% steps
     control = _connected(capabilities=coarse)
-    control.target(Erg(200), at=0)
-    control.nudge(up=False, at=0)
-    assert _settle(control, 0, coarse) == [Erg(195)]
     control.target(Resistance(50), at=0)
-    control.nudge(up=True, at=0)
+    control.nudge_resistance(up=True, at=0)
     assert _settle(control, 0, coarse) == [Resistance(52.5)]
-    assert control.view(0).target_line == "Target: resistance 52%"
 
 
 def test_a_target_beyond_the_trainers_range_shows_as_the_trainer_clamped_it() -> None:
@@ -98,9 +128,12 @@ def test_a_rejected_target_falls_back_to_the_last_accepted_one_saying_why() -> N
     assert _settle(control, 0) == []
 
 
-def test_up_in_a_free_ride_asks_for_a_mode_first() -> None:
+def test_until_a_mode_is_picked_there_is_no_power_or_resistance_to_change() -> None:
     control = _connected()
-    assert control.nudge(up=True, at=0) == Notice("Pick a mode first: e for ERG, r for resistance", "warning")
+    assert _adjustable(control, 0) == (False, False)
+    control.nudge_power(up=True, at=0)
+    control.nudge_resistance(up=True, at=0)
+    assert _settle(control, 0) == []
     assert control.view(0).target_line == "Target: free ride"
 
 
@@ -288,18 +321,105 @@ def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_again()
     bike = Bike(control)
     bike.ride(0, 1)
     control.target(Resistance(40), at=1)
-    control.nudge(up=True, at=1)
+    control.nudge_resistance(up=True, at=1)
     bike.ride(2, 2)
     view = control.view(2)
     assert view.target_line.startswith("200 W") and view.target_line.endswith(" · resistance 41%")
     assert bike.written == [Erg(200), Resistance(41)]
     assert control.erg(at=2) is False  # no watts to ask for
-    control.nudge(up=True, at=2)
-    control.nudge(up=True, at=2)
+    control.nudge_power(up=True, at=2)
+    control.nudge_power(up=True, at=2)
     bike.ride(3, 3)
     assert bike.written[-1] == Erg(204)
     workout = control.view(3).workout
     assert workout is not None and workout.states_line == "intensity 102%"
+
+
+def _states_line(control: RideControl, at: float) -> str:
+    workout = control.view(at).workout
+    assert workout is not None
+    return workout.states_line
+
+
+def test_in_an_erg_step_the_intensity_moves_by_1_percent_and_there_is_no_resistance_to_change() -> None:
+    control = _connected(workout=Workout("W", (Steady(60, Watts(200)),)))
+    bike = Bike(control)
+    bike.ride(0, 1)
+    assert _adjustable(control, 1) == (True, False)
+    control.nudge_power(up=True, at=1)
+    control.nudge_power(up=True, at=1)
+    bike.ride(2, 2)
+    assert (bike.written, _states_line(control, 2)) == ([Erg(200), Erg(204)], "intensity 102%")
+    control.nudge_resistance(up=True, at=2)
+    bike.ride(3, 3)
+    assert (bike.written, _states_line(control, 3)) == ([Erg(200), Erg(204)], "intensity 102%")
+
+
+def test_in_resistance_mode_a_workout_has_both_its_intensity_and_the_resistance_to_change() -> None:
+    control = _connected(workout=Workout("W", (Steady(60, Watts(200)),)))
+    bike = Bike(control)
+    control.target(Resistance(40), at=0)
+    bike.ride(0, 1)
+    assert _adjustable(control, 1) == (True, True)
+    control.nudge_resistance(up=True, at=1)
+    bike.ride(2, 2)
+    assert (bike.written, _states_line(control, 2)) == ([Resistance(40), Resistance(41)], "")
+    control.nudge_power(up=False, at=2)
+    bike.ride(3, 3)
+    assert bike.written == [Resistance(40), Resistance(41)]  # still in resistance mode
+    view = control.view(3)
+    assert view.target_line == "198 W · resistance 41%"
+    assert view.workout is not None and (view.workout.target_w, view.workout.states_line) == (198, "intensity 99%")
+
+
+def test_changing_the_intensity_in_resistance_mode_sends_the_trainer_nothing_even_after_it_clamped_the_resistance() -> (
+    None
+):
+    control = _connected(workout=Workout("W", (Steady(60, Watts(200)),)))
+    bike = Bike(control)
+    control.target(Resistance(150), at=0)
+    bike.ride(0, 1)
+    control.nudge_power(up=True, at=1)
+    assert control.next_write(1) is None
+    assert control.view(1).target_line == "202 W · resistance 100%"
+
+
+def test_in_a_free_ride_step_the_intensity_is_for_the_steps_to_come_and_the_resistance_changes_now() -> None:
+    control = _connected(workout=Workout("W", (Steady(2, Watts(200)), FreeRide(10), Steady(60, Watts(300)))))
+    bike = Bike(control)
+    bike.ride(0, 1)
+    assert _adjustable(control, 1) == (True, False)
+    assert _adjustable(control, 2.5) == (True, True)  # as soon as the step starts, before the next tick
+    bike.ride(2, 5)
+    control.nudge_power(up=True, at=5)
+    control.nudge_resistance(up=True, at=5)
+    bike.ride(6, 11)
+    assert bike.written == [Erg(200), Resistance(0), Resistance(1)]
+    bike.ride(12, 13)
+    assert bike.written[3:] == [Erg(303)]
+    assert _adjustable(control, 13) == (True, False)
+
+
+def test_a_free_ride_step_starts_at_the_resistance_the_rider_last_changed_to() -> None:
+    control = _connected(workout=Workout("W", (FreeRide(2), Steady(2, Watts(200)), FreeRide(60))))
+    bike = Bike(control)
+    control.nudge_resistance(up=True, at=0)
+    bike.ride(0, 5)
+    assert bike.written == [Resistance(1), Erg(200), Resistance(1)]
+
+
+def test_once_the_workout_is_over_the_last_target_is_what_can_be_changed() -> None:
+    control = _connected(workout=Workout("W", (Steady(2, Watts(200)),)))
+    bike = Bike(control)
+    bike.ride(0, 1)
+    assert _adjustable(control, 2.5) == (True, False)  # over, but not ticked yet
+    bike.ride(2, 3)
+    assert _adjustable(control, 3) == (True, False)
+    control.nudge_resistance(up=True, at=3)
+    assert control.view(3).target_line == "Workout done"
+    control.nudge_power(up=True, at=3)
+    assert _settle(control, 3) == [Erg(205)]
+    assert control.view(3).target_line == "Target: ERG 205 W"
 
 
 def test_target_w_and_in_target_follow_the_step_and_a_free_ride_step_has_neither() -> None:
@@ -339,9 +459,12 @@ def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying_why()
     bike.ride(0, 1)
     assert control.view(1).target_line.endswith(" · resistance 0%")
     assert control.erg(at=1) == Notice(NO_ERG_WORKOUT, "warning")
-    control.nudge(up=True, at=1)
+    assert _adjustable(control, 1) == (True, True)
+    control.nudge_resistance(up=True, at=1)
+    control.nudge_power(up=True, at=1)
     bike.ride(2, 2)
     assert bike.written == [Resistance(0), Resistance(1)]
+    assert control.view(2).target_line == "202 W · resistance 1%"
 
 
 def test_a_trainer_without_erg_rides_a_workout_that_starts_with_a_free_ride_step_in_resistance_mode() -> None:

@@ -74,9 +74,14 @@ class Ride:
         self._control.target(mode, self._now())
         self._changed()
 
-    def nudge(self, up: bool) -> None:
-        """Up and down: the target, or during a workout the intensity in ERG and the resistance otherwise."""
-        self._tell(self._control.nudge(up, self._now()))
+    def nudge_power(self, up: bool) -> None:
+        """Left and right: the watts in ERG, or during a workout the intensity; nothing when not adjustable."""
+        self._control.nudge_power(up, self._now())
+        self._changed()
+
+    def nudge_resistance(self, up: bool) -> None:
+        """Up and down: the resistance, in resistance mode or a free-ride step; nothing when not adjustable."""
+        self._control.nudge_resistance(up, self._now())
         self._changed()
 
     def erg(self) -> bool:

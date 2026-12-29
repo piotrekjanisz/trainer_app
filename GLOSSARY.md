@@ -63,7 +63,8 @@ A free-ride step in an ERG workout puts the trainer in resistance mode at the ri
 turned into watts with it when the workout is loaded.
 
 **Intensity**: a percentage, 100% at the start of every run and 50-150%, that scales every remaining
-workout target. The up and down keys change it by 1% while an ERG workout is running. _Avoid_: bias, offset.
+workout target. The left and right keys change it by 1% while a workout is running, in resistance mode too.
+_Avoid_: bias, offset.
 
 **In target**: the 3 s average of the power shown is within ±5% of the current workout target. TARGET W
 is shown in green then.

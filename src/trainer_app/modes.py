@@ -24,16 +24,14 @@ class Resistance:
 Mode = Free | Erg | Resistance
 
 
-def nudged(mode: Mode, up: bool, trainer_step_percent: float = 0.0) -> Erg | Resistance | None:
-    """Moves resistance by at least the trainer's own step, as a smaller change would round back to the same level."""
-    sign = 1 if up else -1
-    match mode:
-        case Free():
-            return None
-        case Erg(watts):
-            return Erg(watts + sign * ERG_STEP_W)
-        case Resistance(percent):
-            return Resistance(percent + sign * max(RESISTANCE_STEP_PERCENT, trainer_step_percent))
+def nudged_erg(mode: Erg, up: bool) -> Erg:
+    return Erg(mode.watts + (ERG_STEP_W if up else -ERG_STEP_W))
+
+
+def nudged_resistance(mode: Resistance, up: bool, trainer_step_percent: float = 0.0) -> Resistance:
+    """Moves by at least the trainer's own step, as a smaller change would round back to the same level."""
+    step = max(RESISTANCE_STEP_PERCENT, trainer_step_percent)
+    return Resistance(mode.percent + (step if up else -step))
 
 
 def describe(mode: Mode) -> str:

@@ -46,7 +46,8 @@ classDiagram
         class Ride {
             +run(listener)
             +view() View
-            +nudge(up)
+            +nudge_power(up)
+            +nudge_resistance(up)
             +erg() bool
             +target(mode)
             +toggle_pause()
@@ -74,7 +75,8 @@ classDiagram
             +tick(at)
             +target(mode, at)
             +erg(at) bool | Notice
-            +nudge(up, at) Notice | None
+            +nudge_power(up, at)
+            +nudge_resistance(up, at)
             +toggle_pause(at)
             +toggle_power_match()
             +trainer_connected(capabilities, at) Notice | None
@@ -94,6 +96,8 @@ classDiagram
             +power_graph
             +match
             +workout
+            +power_adjustable
+            +resistance_adjustable
         }
         class WorkoutView
         class Notice {
@@ -140,7 +144,8 @@ classDiagram
             +intensity_percent
             +follows_erg
             +record(at, shown)
-            +nudge(up, at, trainer_step_percent)
+            +nudge_intensity(up)
+            +nudge_resistance(up, trainer_step_percent)
             +ride_resistance(percent)
             +follow_in_erg()
             +toggle_pause(at)

@@ -54,16 +54,16 @@ def test_space_resumes_a_clock_that_paused_by_itself_and_it_pauses_again_3_s_lat
     assert (ride.elapsed_s(30), ride.paused(30)) == (16, True)
 
 
-def test_up_and_down_in_erg_change_the_intensity_by_1_percent_between_50_and_150_percent() -> None:
+def test_the_intensity_changes_by_1_percent_between_50_and_150_percent() -> None:
     ride = WorkoutRide(Workout("W", (Steady(600, Watts(250)),)))
     for _ in range(5):
-        ride.nudge(up=True, at=0)
+        ride.nudge_intensity(up=True)
     assert (ride.intensity_percent, ride.wanted(0)) == (105, Erg(262))
     for _ in range(100):
-        ride.nudge(up=False, at=0)
+        ride.nudge_intensity(up=False)
     assert (ride.intensity_percent, ride.wanted(0)) == (50, Erg(125))
     for _ in range(200):
-        ride.nudge(up=True, at=0)
+        ride.nudge_intensity(up=True)
     assert (ride.intensity_percent, ride.wanted(0)) == (150, Erg(375))
 
 
@@ -72,7 +72,7 @@ def test_a_free_ride_step_wants_the_last_resistance_the_rider_set_and_erg_after_
     _ride(ride, 0, 10)
     assert ride.wanted(10) == Resistance(0)
     for _ in range(3):
-        ride.nudge(up=True, at=10, trainer_step_percent=10)  # up and down move by the trainer's coarser step
+        ride.nudge_resistance(up=True, trainer_step_percent=10)  # moves by the trainer's coarser step
     _ride(ride, 11, 70)
     assert (ride.wanted(70), ride.intensity_percent) == (Erg(200), 100)
     _ride(ride, 71, 130)
@@ -83,10 +83,10 @@ def test_in_resistance_mode_the_workout_keeps_running_as_guidance_until_the_ride
     ride = WorkoutRide(Workout("W", (Steady(60, Watts(200)), FreeRide(60), Steady(60, Watts(300)))))
     ride.ride_resistance(40)
     _ride(ride, 0, 130)
-    ride.nudge(up=True, at=130)
+    ride.nudge_resistance(up=True)
     assert (ride.wanted(130), ride.target_w(130), ride.follows_erg) == (Resistance(41), 300, False)
     ride.follow_in_erg()
-    ride.nudge(up=True, at=130)
+    ride.nudge_intensity(up=True)
     assert (ride.wanted(130), ride.follows_erg) == (Erg(303), True)  # 300 W at 101%
 
 
@@ -131,7 +131,7 @@ def test_the_workout_line_says_where_the_rider_is_and_what_comes_next(elapsed_s:
 
 def test_the_workout_line_shows_targets_at_the_intensity_and_without_ftp_in_watts_only() -> None:
     ride = WorkoutRide(THRESHOLD)
-    ride.nudge(up=True, at=0)
+    ride.nudge_intensity(up=True)
     _ride(ride, 0, 1127)
     assert ride.line(1127) == "Main set 2/4 · 265 W · next 3:00 at 139 W"
 
@@ -141,7 +141,7 @@ def test_the_states_line_says_when_paused_and_the_intensity_is_not_100() -> None
     assert ride.states_line(0) == "paused"
     _ride(ride, 0, 1127)
     assert ride.states_line(1127) == ""
-    ride.nudge(up=False, at=1127)
+    ride.nudge_intensity(up=False)
     ride.toggle_pause(1127)
     assert ride.states_line(1130) == "paused · intensity 99%"
 

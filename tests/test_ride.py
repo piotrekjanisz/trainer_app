@@ -8,7 +8,7 @@ from fakes import Nearby, PowerMeterRecorder, Recorder, StrapRecorder, trainer_a
 
 from trainer_app import remembered, rig, simulator
 from trainer_app.link import Connected
-from trainer_app.modes import Erg
+from trainer_app.modes import Erg, Resistance
 from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
 from trainer_app.ride import Ride
@@ -61,16 +61,17 @@ async def test_a_typed_target_reaches_the_trainer() -> None:
         await until(lambda: trainer.received == [Erg(200)])
 
 
-async def test_a_nudge_reaches_the_trainer_and_one_without_a_mode_tells_the_rider_to_pick_one() -> None:
+async def test_changing_the_power_or_the_resistance_reaches_the_trainer() -> None:
     trainer = Recorder()
     ride = Ride(Rig.fixed({TRAINER: trainer.connect}))
-    async with _riding(ride) as listener:
+    async with _riding(ride):
         await _connected(ride)
-        ride.nudge(up=True)
-        assert listener.notices == [Notice("Pick a mode first: e for ERG, r for resistance", "warning")]
         ride.target(Erg(200))
-        ride.nudge(up=True)
+        ride.nudge_power(up=True)
         await until(lambda: trainer.received[-1:] == [Erg(205)])
+        ride.target(Resistance(50))
+        ride.nudge_resistance(up=False)
+        await until(lambda: trainer.received[-1:] == [Resistance(49)])
 
 
 async def test_the_ride_ticks_a_workout_on_to_its_next_target(monkeypatch: pytest.MonkeyPatch) -> None:
