@@ -43,6 +43,8 @@ class Action(Enum):
     MORE_RESISTANCE = auto()
     DEVICES = auto()
     QUIT = auto()
+    CONFIRM = auto()  # and close, in a dialog
+    CLOSE = auto()
 
 
 @dataclass(frozen=True)

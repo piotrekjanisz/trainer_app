@@ -26,6 +26,10 @@ class Advertisement:
     services: frozenset[str]
 
 
+# Passes on each advertisement seen, while it is entered.
+Scan = Callable[[Callable[[Advertisement], None]], AbstractAsyncContextManager[None]]
+
+
 class GattClient(Protocol):
     """The part of BleakClient the app uses."""
 

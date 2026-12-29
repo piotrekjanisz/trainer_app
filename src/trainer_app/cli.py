@@ -78,7 +78,7 @@ def main() -> None:
     ride = Ride(rig, workout, settings.ftp)
     if arguments.window:
         with suppress(KeyboardInterrupt):  # Ctrl+C in the terminal quits, once the devices are disconnected
-            asyncio.run(RideWindow(ride).run())
+            asyncio.run(RideWindow(ride, scan, settings.ftp).run())
     else:
         RideApp(ride, scan).run()
 

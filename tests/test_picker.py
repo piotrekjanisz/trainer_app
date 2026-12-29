@@ -18,8 +18,8 @@ def _rows(all_sections: list[Section], source: Source) -> list[Row]:
 def test_there_is_a_section_for_each_kind_of_device_and_a_sensors_ends_with_none() -> None:
     assert sections([], {}, {}) == [
         Section(Source.TRAINER, "Trainer", []),
-        Section(Source.HEART_RATE_STRAP, "Heart rate", [Row(None, "")]),
-        Section(Source.POWER_METER, "Power meter", [Row(None, "")]),
+        Section(Source.HEART_RATE_STRAP, "Heart rate", [Row(None, "", chosen=True)]),
+        Section(Source.POWER_METER, "Power meter", [Row(None, "", chosen=True)]),
     ]
 
 
@@ -35,7 +35,7 @@ def test_the_device_in_use_comes_first_even_when_the_scan_does_not_see_it() -> N
     meter = Advertisement("FF:00", "Favero", -70, frozenset({cps.CYCLING_POWER_SERVICE}))
     chosen, statuses = {Source.POWER_METER: in_use}, {Source.POWER_METER: Connected("Assioma", "EE:00")}
     assert _rows(sections([meter], chosen, statuses), Source.POWER_METER) == [
-        Row(in_use, "in use"),
+        Row(in_use, "in use", chosen=True),
         Row(KnownDevice("FF:00", "Favero"), "-70 dBm"),
         Row(None, ""),
     ]
@@ -45,7 +45,7 @@ def test_the_remembered_device_comes_first_while_it_is_looked_for_and_is_listed_
     remembered = KnownDevice("BB:00", "KICKR CORE")
     chosen, statuses = {Source.TRAINER: remembered}, {Source.TRAINER: Looking()}
     assert _rows(sections([SUITO, KICKR], chosen, statuses), Source.TRAINER) == [
-        Row(remembered, "remembered, looking"),
+        Row(remembered, "remembered, looking", chosen=True),
         Row(KnownDevice("AA:00", "SUITO 123"), "-60 dBm"),
     ]
 

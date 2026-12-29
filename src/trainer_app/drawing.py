@@ -7,7 +7,9 @@ from dataclasses import dataclass, field
 import pygame
 
 from trainer_app.canvas import BOLD, Canvas, mix
+from trainer_app.dialogs import DevicePicker, Dialog, QuitQuestion, TargetEntry
 from trainer_app.link import Status
+from trainer_app.picker import Pick, Row
 from trainer_app.power_zone import Zone
 from trainer_app.readings import Source
 from trainer_app.ride_control import Notice, View
@@ -70,6 +72,8 @@ ARC_DEGREES = 125.0  # the gauge's arc runs this far either way from twelve o'cl
 ARC_WIDTH = 26.0
 BAND_DEGREES = 0.05 / GAUGE_END * ARC_DEGREES  # in target
 STRIP_OVERSIZE = 2
+HEADING_HEIGHT = 44.0  # in the device picker
+ROW_HEIGHT = 54.0
 
 
 @dataclass(frozen=True)
@@ -81,9 +85,10 @@ class Frame:
     points: int  # in the power history
     now_px: int  # where the strip's line at now is
     size: tuple[int, int]
-    over: Action | None  # what the mouse is over
+    over: Action | Pick | None  # what the mouse is over
     notices: tuple[Notice, ...]
     disconnecting: bool
+    dialog: Dialog | None
 
     @classmethod
     def of(
@@ -91,13 +96,14 @@ class Frame:
         view: View,
         statuses: Mapping[Source, Status],
         size: tuple[int, int],
-        over: Action | None = None,
+        over: Action | Pick | None = None,
         notices: tuple[Notice, ...] = (),
         disconnecting: bool = False,
+        dialog: Dialog | None = None,
     ) -> Frame:
         now_px = int(view.elapsed_s / span_s(view.elapsed_s, view.workout) * size[0])
         said = screen(view, statuses)
-        return cls(said, view, len(view.power_history), now_px, size, over, notices, disconnecting)
+        return cls(said, view, len(view.power_history), now_px, size, over, notices, disconnecting, dialog)
 
 
 class Drawing:
@@ -109,7 +115,8 @@ class Drawing:
         self._arc_drawn: tuple[tuple[object, ...], pygame.Surface] | None = None
         self._blocks: tuple[tuple[object, ...], pygame.Surface] | None = None
         self._strip: tuple[tuple[object, ...], pygame.Surface] | None = None
-        self.pressable: dict[Action, pygame.Rect] = {}  # in pixels, as last drawn
+        self._scrolled = 0.0  # how far down the device picker is
+        self.pressable: dict[Action | Pick, pygame.Rect] = {}  # in pixels, as last drawn
 
     def draw(self, surface: pygame.Surface, frame: Frame) -> None:
         c = self._canvas
@@ -133,9 +140,13 @@ class Drawing:
         c.text(frame.said.how_to_go_on, c.w - MARGIN, strip_y - 24, 26, INK, BOLD, "right")
         self._draw_strip(frame.view, MARGIN, strip_y, c.w - 2 * MARGIN)
         self._controls(frame.said, controls_y, frame.over)
+        if frame.dialog is not None:
+            self.pressable = {}  # nothing behind a dialog
+            self._veil()
+            self._dialog(frame.dialog, frame.over)
         self._notices(frame.notices)
         if frame.disconnecting:
-            self._veil("Disconnecting…")
+            self._disconnecting()
 
     # The gauge.
 
@@ -238,7 +249,7 @@ class Drawing:
         unit = c.text(metric.unit, right, y, 34, FAINT, align="right")
         c.number(metric.value.text, right - unit - 8, y, 92, INK, "right")
 
-    def _devices(self, devices: tuple[DeviceLine, ...], x: float, over: Action | None) -> None:
+    def _devices(self, devices: tuple[DeviceLine, ...], x: float, over: Action | Pick | None) -> None:
         c = self._canvas
         width = len(devices) * DEVICE_WIDTH
         self._press(Action.DEVICES, x - 6, 20, width + 12, 70)
@@ -313,7 +324,7 @@ class Drawing:
 
     # The controls.
 
-    def _controls(self, said: Screen, y: float, over: Action | None) -> None:
+    def _controls(self, said: Screen, y: float, over: Action | Pick | None) -> None:
         """Every button and pair keeps its place, whatever else comes and goes."""
         x = MARGIN
         for button in said.buttons:
@@ -327,7 +338,7 @@ class Drawing:
             place = 0 if stepper.more is Action.MORE_POWER else 1
             self._stepper(stepper, x + 14 + place * (STEPPER_WIDTH + 22), y, over)
 
-    def _button(self, button: Button, x: float, y: float, width: float, over: Action | None) -> None:
+    def _button(self, button: Button, x: float, y: float, width: float, over: Action | Pick | None) -> None:
         c = self._canvas
         fill, ink = (INK, BACKGROUND) if button.filled else (RAISED, INK)
         c.box(x, y, width, BUTTON_HEIGHT, mix(fill, ink, 0.12 if over is button.action else 0), 12)
@@ -342,14 +353,14 @@ class Drawing:
             c.text(button.key, left + used + gap, baseline + 7, 18, faded)
         self._press(button.action, x, y, width, BUTTON_HEIGHT)
 
-    def _stepper(self, stepper: Stepper, x: float, y: float, over: Action | None) -> None:
+    def _stepper(self, stepper: Stepper, x: float, y: float, over: Action | Pick | None) -> None:
         c = self._canvas
         self._button(Button(stepper.less, "−", stepper.less_key), x, y, STEP_WIDTH, over)
         self._button(Button(stepper.more, "+", stepper.more_key), x + STEPPER_WIDTH - STEP_WIDTH, y, STEP_WIDTH, over)
         c.text(stepper.value, x + STEPPER_WIDTH / 2, y + 30, 26, INK, BOLD, "centre")
         c.text(stepper.label, x + STEPPER_WIDTH / 2, y + 50, 15, FAINT, align="centre")
 
-    def _press(self, action: Action, x: float, y: float, w: float, h: float) -> None:
+    def _press(self, action: Action | Pick, x: float, y: float, w: float, h: float) -> None:
         self.pressable[action] = self._canvas.rect(x, y, w, h)
 
     # In front of it all.
@@ -363,14 +374,98 @@ class Drawing:
             c.dot(x + 26, y + 27, 6, COLORS[Role.ERROR if notice.severity == "error" else Role.WARNING])
             c.text(notice.text, x + 44, y + 34, 21, INK, max_width=width - 64)
 
-    def _veil(self, words: str) -> None:
+    def _veil(self) -> None:
         c = self._canvas
-        veil = pygame.Surface(c.surface.get_size())
-        veil.set_alpha(170)
-        c.surface.blit(veil, (0, 0))
+
+        def __draw() -> pygame.Surface:
+            veil = pygame.Surface(c.surface.get_size())
+            veil.set_alpha(170)
+            return veil
+
+        c.surface.blit(c.kept(("veil", c.surface.get_size()), __draw), (0, 0))
+
+    def _disconnecting(self) -> None:
+        c, words = self._canvas, "Disconnecting…"
+        self._veil()
         width = c.width(words, 44, BOLD) + 96
         c.box((c.w - width) / 2, c.h / 2 - 68, width, 110, RAISED, 22)
         c.text(words, c.w / 2, c.h / 2, 44, INK, BOLD, "centre")
+
+    def _dialog(self, dialog: Dialog, over: Action | Pick | None) -> None:
+        match dialog:
+            case TargetEntry():
+                self._entry(dialog, over)
+            case QuitQuestion():
+                x, y = self._panel(dialog.title, "", 460, 190)
+                self._answers("Stay", "Quit", x, y + 104, over)
+            case DevicePicker():
+                self._picker(dialog, over)
+
+    def _panel(self, title: str, hint: str, width: float, height: float) -> tuple[float, float]:
+        """In the middle. Returns its corner."""
+        c = self._canvas
+        x, y = (c.w - width) / 2, (c.h - height) / 2
+        c.box(x, y, width, height, SURFACE, 22)
+        c.text(title, x + 36, y + 58, 28, INK, BOLD)
+        c.text(hint, x + width - 36, y + 58, 20, SOFT, align="right")
+        return x, y
+
+    def _answers(self, close: str, confirm: str, x: float, y: float, over: Action | Pick | None) -> None:
+        self._button(Button(Action.CLOSE, close, "esc"), x + 36, y, 186, over)
+        self._button(Button(Action.CONFIRM, confirm, "enter", filled=True), x + 238, y, 186, over)
+
+    def _entry(self, entry: TargetEntry, over: Action | Pick | None) -> None:
+        c = self._canvas
+        x, y = self._panel(entry.title, entry.hint, 460, 320)
+        c.box(x + 36, y + 84, 388, 120, BACKGROUND, 14)
+        width = c.number(entry.typed, x + 60, y + 174, 88, INK) if entry.typed else 0
+        c.box(x + 64 + width, y + 108, 3, 72, INK)  # where the next digit goes
+        c.text(entry.unit, x + 400, y + 172, 40, FAINT, align="right")
+        self._answers("Cancel", "Set", x, y + 234, over)
+
+    def _picker(self, picker: DevicePicker, over: Action | Pick | None) -> None:
+        """Scrolled no further than the highlight, and the heading above it, need."""
+        c = self._canvas
+        around, width = 176.0, 640.0  # its title and its button take the height around the list
+        places: list[tuple[Pick, Row, float]] = []  # and how far down the list each is
+        headings: list[tuple[str, float]] = []
+        length = 0.0
+        for section in picker.sections:
+            headings.append((section.label, length))
+            length += HEADING_HEIGHT
+            for row in section.rows:
+                places.append((Pick(section.source, row.device), row, length))
+                length += ROW_HEIGHT
+        height = min(length, c.h - 80 - around)
+        x, y = self._panel("Devices", "Searching…", width, height + around)
+        top = y + 84
+        lit = next(down for pick, _, down in places if pick == picker.highlighted)
+        lowest = lit + ROW_HEIGHT - height
+        self._scrolled = max(0.0, lowest, min(self._scrolled, lit - HEADING_HEIGHT, length - height))
+        window = c.rect(x, top, width, height)
+        c.surface.set_clip(window)
+        for label, down in headings:
+            c.text(label, x + 36, top + down - self._scrolled + 30, 19, SOFT)
+        for pick, row, down in places:
+            row_y = top + down - self._scrolled
+            place = c.rect(x + 20, row_y, width - 40, ROW_HEIGHT - 4).clip(window)
+            if place.h:
+                self._picker_row(row, x + 20, row_y, width - 40, lit=down == lit, over=pick == over)
+                self.pressable[pick] = place
+        c.surface.set_clip(None)
+        done = Button(Action.CLOSE, "Done", "esc", filled=True)
+        self._button(done, x + width - 176, top + height + 20, 140, over)
+
+    def _picker_row(self, row: Row, x: float, y: float, width: float, lit: bool, over: bool) -> None:
+        c = self._canvas
+        fill = RAISED if lit else mix(SURFACE, RAISED, 0.5 if over else 0)
+        c.box(x, y, width, ROW_HEIGHT - 4, fill, 12)
+        c.ring(x + 26, y + 25, 9, INK if row.chosen else FAINT, fill)
+        if row.chosen:
+            c.dot(x + 26, y + 25, 5, INK)
+        name = "None" if row.device is None else row.device.name
+        c.text(name, x + 52, y + 33, 23, INK, max_width=width - 270)
+        c.text(row.note, x + width - 20, y + 32, 18, SOFT, align="right")
 
 
 def _on_circle(middle: float, radius: float, degrees: float) -> tuple[float, float]:

@@ -17,6 +17,15 @@ from trainer_app.remembered import KnownDevice
 class Row:
     device: KnownDevice | None  # None: no device of this kind (sensors only)
     note: str
+    chosen: bool = False  # what the rider has for this kind now
+
+
+@dataclass(frozen=True)
+class Pick:
+    """A row's device, for its kind."""
+
+    source: Source
+    device: KnownDevice | None
 
 
 @dataclass(frozen=True)
@@ -42,7 +51,9 @@ def _rows(
     source: Source, kind: Device, seen: Sequence[Advertisement], current: KnownDevice | None, status: Status | None
 ) -> list[Row]:
     rows = (
-        [] if current is None else [Row(current, "in use" if isinstance(status, Connected) else "remembered, looking")]
+        []
+        if current is None
+        else [Row(current, "in use" if isinstance(status, Connected) else "remembered, looking", chosen=True)]
     )
     rows += [
         Row(KnownDevice(ad.address, ad.name), f"{ad.rssi} dBm")
@@ -50,5 +61,5 @@ def _rows(
         if kind.service in ad.services and (current is None or ad.address != current.address)
     ]
     if source in SENSORS:
-        rows.append(Row(None, ""))
+        rows.append(Row(None, "", chosen=current is None))
     return rows
