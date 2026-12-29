@@ -1,6 +1,8 @@
 """The app's workout model, independent of any file format (ADR 0003)."""
 
 from dataclasses import dataclass, replace
+from functools import cached_property
+from itertools import accumulate
 
 
 @dataclass(frozen=True)
@@ -86,15 +88,26 @@ def _target_w(step: Step, into_s: float) -> float | None:
 
 
 @dataclass(frozen=True)
+class RiddenStep:
+    """A step at its place in the workout, with the repeats unrolled."""
+
+    step: Step
+    start_s: int
+    repeat: tuple[int, int] | None
+    """Which repetition of how many (`(2, 4)` is 2/4) when the step is in a repeat."""
+
+    @property
+    def end_s(self) -> int:
+        return self.start_s + self.step.duration_s
+
+
+@dataclass(frozen=True)
 class Moment:
     """Where the rider is in a workout at some time into it."""
 
-    step: Step
+    index: int  # of the current step, in `Workout.ridden`
     target_w: float | None
     time_left_s: float
-    repeat: tuple[int, int] | None
-    """Which repetition of how many (`(2, 4)` is 2/4) when the step is in a repeat."""
-    next_step: Step | None
 
 
 @dataclass(frozen=True)
@@ -114,29 +127,26 @@ class Workout:
         )
         return Workout(self.name, items)
 
-    def _ridden(self) -> list[tuple[Step, tuple[int, int] | None]]:
-        """Every step in the order it is ridden, with its repetition when in a repeat."""
-        ridden: list[tuple[Step, tuple[int, int] | None]] = []
+    @cached_property
+    def ridden(self) -> tuple[RiddenStep, ...]:
+        """Every step in the order it is ridden."""
+        unrolled: list[tuple[Step, tuple[int, int] | None]] = []
         for item in self.items:
             if isinstance(item, Repeat):
                 for repetition in range(1, item.count + 1):
-                    ridden.extend((step, (repetition, item.count)) for step in item.steps)
+                    unrolled.extend((step, (repetition, item.count)) for step in item.steps)
             else:
-                ridden.append((item, None))
-        return ridden
+                unrolled.append((item, None))
+        starts = accumulate((step.duration_s for step, _ in unrolled), initial=0)
+        return tuple(RiddenStep(step, start_s, repeat) for (step, repeat), start_s in zip(unrolled, starts))
 
     @property
     def duration_s(self) -> int:
-        return sum(step.duration_s for step, _ in self._ridden())
+        return sum(ridden.step.duration_s for ridden in self.ridden)
 
     def at(self, seconds: float) -> Moment | None:
         """Where the rider is `seconds` into the workout; None once it is over."""
-        ridden = self._ridden()
-        start = 0
-        for index, (step, repeat) in enumerate(ridden):
-            if seconds < start + step.duration_s:
-                following = ridden[index + 1][0] if index + 1 < len(ridden) else None
-                into_s = seconds - start
-                return Moment(step, _target_w(step, into_s), step.duration_s - into_s, repeat, following)
-            start += step.duration_s
+        for index, ridden in enumerate(self.ridden):
+            if seconds < ridden.end_s:
+                return Moment(index, _target_w(ridden.step, seconds - ridden.start_s), ridden.end_s - seconds)
         return None

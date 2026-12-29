@@ -62,6 +62,10 @@ A free-ride step in an ERG workout puts the trainer in resistance mode at the ri
 **FTP**: functional threshold power, in watts, set in the config file. A target given as % FTP is
 turned into watts with it when the workout is loaded.
 
+**Power zone**: one of seven bands of power, Z1 to Z7, by whole % of FTP: up to 55% is Z1, 75% Z2, 90% Z3, 105% Z4,
+120% Z5, 150% Z6, and anything above is Z7. A workout step's zone comes from its watts at the current intensity, a
+ramp's from its middle. A free-ride step has none, and neither has any step without an FTP. _Avoid_: level.
+
 **Intensity**: a percentage, 100% at the start of every run and 50-150%, that scales every remaining
 workout target. The left and right keys change it by 1% while a workout is running, in resistance mode too.
 _Avoid_: bias, offset.

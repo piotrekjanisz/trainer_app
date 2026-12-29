@@ -293,6 +293,23 @@ async def test_the_workout_clock_ticks_once_a_second_without_skipping_a_second()
         await pilot.press("q")
 
 
+async def test_the_workouts_clocks_give_way_to_workout_done_as_soon_as_it_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+    trainer = Recorder()
+    workout = Workout("W", (Steady(1, Watts(200)),))
+    app = RideApp(Ride(Rig.fixed({Source.TRAINER: trainer.connect}), workout, tick_s=0.7))
+    async with app.run_test() as pilot:
+        await _until(pilot, lambda: _text(app, "#workout-state") == "")  # the clock starts on a tick
+        monkeypatch.setattr(simulator, "DATA_PERIOD_S", 60)  # no more samples: nothing else repaints the ride
+        started, shown = time.monotonic(), set[str]()
+        while app.query_one("#workout-clocks").display:
+            shown.add(_digits(app, "interval-left"))
+            await pilot.pause(0.01)
+        assert time.monotonic() - started < 1.25  # the next tick comes 1.4 s after the clock started
+        assert _text(app, "#target") == "Workout done"
+        assert shown == {"0:01"}
+        await pilot.press("q")
+
+
 async def test_without_a_workout_there_is_no_target_w_or_workout_clocks() -> None:
     app = RideApp(Ride(Rig.fixed({Source.TRAINER: Recorder().connect})))
     async with app.run_test():

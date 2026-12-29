@@ -7,26 +7,27 @@ from trainer_app.modes import Erg, Resistance
 from trainer_app.readings import Sample, Source
 from trainer_app.ride_control import RideControl
 from trainer_app.trainer import Capabilities
+from trainer_app.tui import clock, states_line, target_line
 from trainer_app.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
 
 TRAINER = Capabilities(resistance=ftms.ResistanceRange(0, 200, 1), power=ftms.PowerRange(0, 900))
 
 
 def _target(control: RideControl, at: float) -> str:
-    return control.view(at).target_line
+    return target_line(control.view(at))
 
 
 def _states(control: RideControl, at: float) -> str:
     workout = control.view(at).workout
     assert workout is not None
-    return workout.states_line
+    return states_line(workout)
 
 
 def _clocks(control: RideControl, at: float) -> tuple[str, str, str]:
     """Interval left, elapsed and the workout's duration."""
     workout = control.view(at).workout
     assert workout is not None
-    return workout.interval_left, workout.elapsed, workout.duration
+    return clock(workout.interval_left_s), clock(workout.elapsed_s), clock(workout.duration_s)
 
 
 def _connected(workout: Workout | None = None, ftp: int | None = None) -> RideControl:

@@ -5,10 +5,12 @@ Samples and time in, the wanted mode and what to show out; no Bluetooth or scree
 
 import math
 from collections import deque
+from dataclasses import dataclass
 
 from trainer_app.modes import Erg, Mode, Resistance, nudged_resistance
+from trainer_app.power_zone import Zone, percent_of_ftp
 from trainer_app.readings import Sample
-from trainer_app.workout import FreeRide, Ramp, Steady, Step, Target, Watts, Workout
+from trainer_app.workout import FreeRide, Ramp, RiddenStep, Target, Watts, Workout
 
 PEDALLING_RPM = 20
 MIN_INTENSITY_PERCENT = 50
@@ -19,9 +21,39 @@ PAUSE_AFTER_S = 3.0  # without pedalling, the clock stops this long after the la
 ENDING_SOON_S = 10  # the interval clock warns of the next step this long before it
 
 
+@dataclass(frozen=True)
+class StepView:
+    """A step at its place in the workout. Its watts are at the current intensity, and None in a free-ride step."""
+
+    start_s: int
+    end_s: int
+    label: str | None
+    repeat: tuple[int, int] | None  # which repetition of how many: (2, 4) is 2/4
+    ramp: bool  # its two ends can round to the same watts
+    from_w: int | None
+    to_w: int | None
+    zone: Zone | None  # a ramp's is that of its middle; None in a free-ride step or without an FTP
+
+
+@dataclass(frozen=True)
+class WorkoutView:
+    name: str
+    duration_s: int
+    steps: tuple[StepView, ...]  # as ridden, repeats unrolled; the same object until the intensity changes
+    step_index: int  # of the current step
+    elapsed_s: float  # the workout clock
+    interval_left_s: int  # whole seconds left in the current step, rounded up
+    ending_soon: bool  # the current step, which may be the last, ends within ENDING_SOON_S; paused or not
+    paused: bool  # which it also is before the first pedal stroke
+    intensity_percent: int
+    target_w: int | None  # the current target, at the intensity; None in a free-ride step
+    target_percent_ftp: int | None  # None without a target or an FTP
+    in_target: bool  # the 3 s average of the power shown is within 5% of the target
+
+
 class WorkoutRide:
     def __init__(self, workout: Workout, ftp: int | None = None) -> None:
-        """`workout` has its targets in watts; with the rider's FTP, targets are also shown as % FTP."""
+        """`workout` has its targets in watts; with the rider's FTP, the view also has them as % FTP, and power zones."""
         self._workout = workout
         self._ftp = ftp
         self._elapsed_s = 0.0
@@ -32,6 +64,7 @@ class WorkoutRide:
         self._resistance_percent = 0.0  # the rider's last resistance
         self._power: deque[tuple[float, float]] = deque()  # (at, watts) of the power shown, over the last 3 s
         self._in_erg = True  # following the workout's targets, rather than riding at the rider's resistance
+        self._steps = self._steps_at_intensity()  # kept, as the view is asked for many times a second
 
     def record(self, at: float, shown: Sample) -> None:
         """`shown` is the power and cadence on screen."""
@@ -50,7 +83,9 @@ class WorkoutRide:
     def nudge_intensity(self, up: bool) -> None:
         """Left and right: applies to the whole workout, whatever the trainer is doing now."""
         changed = self.intensity_percent + (1 if up else -1)
-        self.intensity_percent = max(MIN_INTENSITY_PERCENT, min(MAX_INTENSITY_PERCENT, changed))
+        if MIN_INTENSITY_PERCENT <= changed <= MAX_INTENSITY_PERCENT:
+            self.intensity_percent = changed
+            self._steps = self._steps_at_intensity()
 
     def nudge_resistance(self, up: bool, trainer_step_percent: float = 0.0) -> None:
         """Up and down, in resistance mode and in a free-ride step."""
@@ -96,16 +131,14 @@ class WorkoutRide:
         self._elapsed_s = self.elapsed_s(at)
         self._since = None
 
-    def target_w(self, at: float) -> int | None:
+    def _target_w(self, at: float) -> int | None:
         """The current step's target, at the intensity; None in a free-ride step and once the workout is over."""
         moment = self._workout.at(self.elapsed_s(at))
         return None if moment is None or moment.target_w is None else self._scaled(moment.target_w)
 
-    def in_target(self, at: float) -> bool | None:
-        """Whether the 3 s average of the power shown is within 5% of the target; None without a target."""
-        target_w = self.target_w(at)
+    def _in_target(self, at: float, target_w: int | None) -> bool:
         if target_w is None:
-            return None
+            return False
         recent = [watts for recorded_at, watts in self._power if recorded_at > at - IN_TARGET_WINDOW_S]
         return bool(recent) and abs(sum(recent) / len(recent) - target_w) <= target_w * IN_TARGET_MARGIN
 
@@ -116,68 +149,55 @@ class WorkoutRide:
         """What the trainer should be doing; None once the workout is over."""
         if self.done(at):
             return None
-        target_w = self.target_w(at)
+        target_w = self._target_w(at)
         if not self._in_erg or target_w is None:
             return Resistance(self._resistance_percent)
         return Erg(target_w)
 
-    def line(self, at: float) -> str:
-        """Where the rider is in the workout, for example `Main set 2/4 · 250 W (105%) · next 3:00 at 130 W`."""
-        moment = self._workout.at(self.elapsed_s(at))
+    def view(self, at: float) -> WorkoutView | None:
+        """What there is to show; None once the workout is over."""
+        elapsed_s = self.elapsed_s(at)
+        moment = self._workout.at(elapsed_s)
         if moment is None:
-            return "Workout done"
-        where = " ".join(
-            part
-            for part in (moment.step.label, None if moment.repeat is None else "{}/{}".format(*moment.repeat))
-            if part
+            return None
+        target_w = self._target_w(at)
+        interval_left_s = math.ceil(moment.time_left_s)
+        return WorkoutView(
+            name=self._workout.name,
+            duration_s=self._workout.duration_s,
+            steps=self._steps,
+            step_index=moment.index,
+            elapsed_s=elapsed_s,
+            interval_left_s=interval_left_s,
+            ending_soon=interval_left_s <= ENDING_SOON_S,
+            paused=self.paused(at),
+            intensity_percent=self.intensity_percent,
+            target_w=target_w,
+            target_percent_ftp=None if target_w is None or self._ftp is None else percent_of_ftp(target_w, self._ftp),
+            in_target=self._in_target(at, target_w),
         )
-        match moment.step:
-            case Ramp(end=end):
-                target = f"{self._watts(self.target_w(at))} ramping to {self._scaled(_w(end))} W"
-            case Steady():
-                target = self._watts(self.target_w(at))
-            case FreeRide():
-                target = "free ride"
-        parts = [where, target]
-        if moment.next_step is not None:
-            parts.append(f"next {clock(moment.next_step.duration_s)} {self._describe(moment.next_step)}")
-        return " · ".join(part for part in parts if part)
 
-    def interval_left_s(self, at: float) -> int | None:
-        """Whole seconds left in the current step, rounded up; None once the workout is over."""
-        moment = self._workout.at(self.elapsed_s(at))
-        return None if moment is None else math.ceil(moment.time_left_s)
+    def _steps_at_intensity(self) -> tuple[StepView, ...]:
+        return tuple(self._step_view(ridden) for ridden in self._workout.ridden)
 
-    def ending_soon(self, at: float) -> bool:
-        """Whether the current step ends within ENDING_SOON_S, the last step included; paused or not."""
-        left_s = self.interval_left_s(at)
-        return left_s is not None and left_s <= ENDING_SOON_S
-
-    @property
-    def duration_s(self) -> int:
-        return self._workout.duration_s
-
-    def states_line(self, at: float) -> str:
-        """What sets the ride apart from just following the workout, for example `paused · intensity 99%`."""
-        parts = []
-        if self.paused(at):
-            parts.append("paused")
-        if self.intensity_percent != 100:
-            parts.append(f"intensity {self.intensity_percent}%")
-        return " · ".join(parts)
-
-    def _watts(self, target_w: int | None) -> str:
-        percent = "" if self._ftp is None or target_w is None else f" ({target_w / self._ftp * 100:.0f}%)"
-        return f"{target_w} W{percent}"
-
-    def _describe(self, step: Step) -> str:
-        match step:
-            case Steady(target=target):
-                return f"at {self._scaled(_w(target))} W"
-            case Ramp(start=start, end=end):
-                return f"ramp {self._scaled(_w(start))}-{self._scaled(_w(end))} W"
-            case FreeRide():
-                return "free ride"
+    def _step_view(self, ridden: RiddenStep) -> StepView:
+        step = ridden.step
+        from_w = to_w = zone = None
+        if not isinstance(step, FreeRide):
+            start, end = (step.start, step.end) if isinstance(step, Ramp) else (step.target, step.target)
+            from_w, to_w = self._scaled(_w(start)), self._scaled(_w(end))
+            if self._ftp is not None:
+                zone = Zone.of(self._scaled((_w(start) + _w(end)) / 2), self._ftp)
+        return StepView(
+            start_s=ridden.start_s,
+            end_s=ridden.end_s,
+            label=step.label,
+            repeat=ridden.repeat,
+            ramp=isinstance(step, Ramp),
+            from_w=from_w,
+            to_w=to_w,
+            zone=zone,
+        )
 
     def _scaled(self, target_w: float) -> int:
         return round(target_w * self.intensity_percent / 100)
@@ -186,10 +206,3 @@ class WorkoutRide:
 def _w(target: Target) -> int:
     assert isinstance(target, Watts), "the workout is in watts"
     return target.watts
-
-
-def clock(seconds: int) -> str:
-    """`m:ss`, or `h:mm:ss` from an hour."""
-    minutes, seconds = divmod(seconds, 60)
-    hours, minutes = divmod(minutes, 60)
-    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
