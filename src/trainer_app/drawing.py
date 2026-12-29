@@ -1,0 +1,383 @@
+"""Draws the ride screen: where everything goes, and the colours. What it says comes from `screen.py`."""
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+import pygame
+
+from trainer_app.canvas import BOLD, Canvas, mix
+from trainer_app.link import Status
+from trainer_app.power_zone import Zone
+from trainer_app.readings import Source
+from trainer_app.ride_control import Notice, View
+from trainer_app.screen import (
+    GAUGE_END,
+    Action,
+    Button,
+    DeviceLine,
+    Gauge,
+    Left,
+    Metric,
+    Role,
+    Screen,
+    Stepper,
+    Words,
+    screen,
+)
+from trainer_app.strip import power_lines, span_s, top_w
+from trainer_app.workout_ride import StepView, WorkoutView
+
+BACKGROUND = pygame.Color("#0E1116")
+SURFACE = pygame.Color("#171C24")
+RAISED = pygame.Color("#242B36")
+TRACK = pygame.Color("#222935")
+INK = pygame.Color("#F3F5F8")
+SOFT = pygame.Color("#A9B3C1")
+FAINT = pygame.Color("#7F8A9A")
+NO_ZONE = pygame.Color("#55657A")  # the blocks without an FTP
+COLORS = {
+    Role.INK: INK,
+    Role.MUTED: FAINT,
+    Role.GOOD: pygame.Color("#3ECF8E"),
+    Role.WARNING: pygame.Color("#F5B83D"),
+    Role.ERROR: pygame.Color("#F0616D"),
+}
+ZONES = {
+    Zone.Z1: pygame.Color("#76839A"),
+    Zone.Z2: pygame.Color("#3D8BFD"),
+    Zone.Z3: pygame.Color("#2BB57A"),
+    Zone.Z4: pygame.Color("#F2D04B"),
+    Zone.Z5: pygame.Color("#EE6C2D"),
+    Zone.Z6: pygame.Color("#D92C55"),
+    Zone.Z7: pygame.Color("#A764E8"),
+}
+
+MARGIN = 56.0
+BUTTON_HEIGHT = 54.0
+BUTTON_WIDTHS = {
+    Action.PAUSE: 180.0,
+    Action.ERG: 110.0,
+    Action.RESISTANCE: 172.0,
+    Action.POWER_MATCH: 200.0,
+    Action.FULL_SCREEN: 172.0,
+}
+STEPPER_WIDTH = 256.0
+STEP_WIDTH = 72.0  # of its - and its +
+STRIP_HEIGHT = 100.0
+DEVICE_WIDTH = 210.0
+ARC_DEGREES = 125.0  # the gauge's arc runs this far either way from twelve o'clock
+ARC_WIDTH = 26.0
+BAND_DEGREES = 0.05 / GAUGE_END * ARC_DEGREES  # in target
+STRIP_OVERSIZE = 2
+
+
+@dataclass(frozen=True)
+class Frame:
+    """All there is to see. Two equal frames look the same, so the second need not be drawn."""
+
+    said: Screen
+    view: View = field(compare=False)  # for the strip, which is told apart by the next two
+    points: int  # in the power history
+    now_px: int  # where the strip's line at now is
+    size: tuple[int, int]
+    over: Action | None  # what the mouse is over
+    notices: tuple[Notice, ...]
+    disconnecting: bool
+
+    @classmethod
+    def of(
+        cls,
+        view: View,
+        statuses: Mapping[Source, Status],
+        size: tuple[int, int],
+        over: Action | None = None,
+        notices: tuple[Notice, ...] = (),
+        disconnecting: bool = False,
+    ) -> Frame:
+        now_px = int(view.elapsed_s / span_s(view.elapsed_s, view.workout) * size[0])
+        said = screen(view, statuses)
+        return cls(said, view, len(view.power_history), now_px, size, over, notices, disconnecting)
+
+
+class Drawing:
+    """Keeps what is slow to draw from one frame to the next."""
+
+    def __init__(self) -> None:
+        self._canvas = Canvas()
+        # The last of each, after what it depends on.
+        self._arc_drawn: tuple[tuple[object, ...], pygame.Surface] | None = None
+        self._blocks: tuple[tuple[object, ...], pygame.Surface] | None = None
+        self._strip: tuple[tuple[object, ...], pygame.Surface] | None = None
+        self.pressable: dict[Action, pygame.Rect] = {}  # in pixels, as last drawn
+
+    def draw(self, surface: pygame.Surface, frame: Frame) -> None:
+        c = self._canvas
+        c.start(surface)
+        surface.fill(BACKGROUND)
+        self.pressable = {}
+        controls_y = c.h - 40 - BUTTON_HEIGHT
+        strip_y = controls_y - 24 - STRIP_HEIGHT
+        radius = min((strip_y - 110) * 0.55, (c.w - 960) / 2)
+        middle_x, middle_y = c.w / 2, 96 + (strip_y - 96) * 0.53
+        side_width = middle_x - radius - ARC_WIDTH - MARGIN - 30
+
+        self._gauge(frame.said.gauge, middle_x, middle_y, radius)
+        devices_width = len(frame.said.devices) * DEVICE_WIDTH
+        c.text(frame.said.name, MARGIN, 62, 26, INK, BOLD, max_width=min(520, c.w - 2 * MARGIN - devices_width - 30))
+        self._devices(frame.said.devices, c.w - MARGIN - devices_width, frame.over)
+        self._left(frame.said.left, middle_y, side_width)
+        for metric, y in zip(frame.said.right, (-74, 62, 198), strict=True):
+            self._metric(metric, c.w - MARGIN, middle_y + y)
+        c.text(frame.said.ridden, MARGIN, strip_y - 24, 20, SOFT)
+        c.text(frame.said.how_to_go_on, c.w - MARGIN, strip_y - 24, 26, INK, BOLD, "right")
+        self._draw_strip(frame.view, MARGIN, strip_y, c.w - 2 * MARGIN)
+        self._controls(frame.said, controls_y, frame.over)
+        self._notices(frame.notices)
+        if frame.disconnecting:
+            self._veil("Disconnecting…")
+
+    # The gauge.
+
+    def _gauge(self, gauge: Gauge, x: float, y: float, radius: float) -> None:
+        c = self._canvas
+        self._arc(gauge, x, y, radius)
+        if gauge.target is not None:
+            c.text("Target", x, y - radius * 0.66, 20, SOFT, align="centre")
+            c.number(gauge.target, x, y - radius * 0.66 + 44, 46, INK, "centre")
+        c.number(gauge.power, x, y + radius * 0.17, radius * 0.7, INK, "centre")
+        c.text("watts", x, y + radius * 0.3, 24, FAINT, align="centre")
+        self._words(gauge.words, x, y + radius * 0.5, 26, dot=gauge.target is not None)
+        for metric, side in ((gauge.trainer, -1), (gauge.match, 1)):
+            if metric is not None:
+                left = x + side * 78
+                c.text(metric.label, left, y + radius * 0.74, 17, FAINT, align="centre")
+                value = Words(f"{metric.value.text} {metric.unit}".rstrip(), metric.value.role)
+                self._words(value, left, y + radius * 0.74 + 28, 24, dot=value.role is not Role.INK)
+
+    def _words(self, words: Words, x: float, y: float, size: float, dot: bool) -> None:
+        """Centred on `x`, after a dot in their colour; the words themselves stay easy to read."""
+        c = self._canvas
+        width = c.width(words.text, size, BOLD)
+        if dot:
+            c.dot(x - width / 2 - 6, y - size * 0.34, 7, COLORS[words.role])
+            x += 13
+        c.text(words.text, x, y, size, INK, BOLD, "centre")
+
+    def _arc(self, gauge: Gauge, x: float, y: float, radius: float) -> None:
+        c = self._canvas
+        half = c.px(radius + ARC_WIDTH)
+        corner = (c.px(x) - half, c.px(y) - half)
+        c.surface.blit(self._ring(TRACK, half, band=gauge.target is not None), corner)
+        for role in (Role.GOOD, Role.WARNING):  # drawn ahead, so that leaving the target is not slow the first time
+            self._ring(COLORS[role], half)
+        if gauge.needle is None:
+            return
+        degrees = round(gauge.needle * ARC_DEGREES * 4) / 4  # finer than can be seen, and often the same as before
+        c.surface.blit(self._ridden_arc(COLORS[gauge.words.role], half, degrees), corner)
+        tip_x, tip_y = _on_circle(0, radius, degrees)
+        c.dot(x + tip_x, y + tip_y, 21, BACKGROUND)
+        c.dot(x + tip_x, y + tip_y, 16, INK)
+
+    def _ring(self, color: pygame.Color, half: int, band: bool = False) -> pygame.Surface:
+        """The whole arc, with round ends, on a clear square of twice `half`; `band` marks what is in target."""
+        c = self._canvas
+
+        def __draw() -> pygame.Surface:
+            over = 2
+            middle, width = half * over, ARC_WIDTH * c.unit_px * over
+            radius = middle - width
+            big = pygame.Surface((2 * middle, 2 * middle), pygame.SRCALPHA)
+            big.fill((color.r, color.g, color.b, 0))
+
+            clear = (color.r, color.g, color.b, 0)
+            pygame.draw.circle(big, color, (middle, middle), radius + width / 2)
+            if band:
+                wedge = [_on_circle(middle, 2 * middle, BAND_DEGREES * side) for side in (-1, 1)]
+                pygame.draw.polygon(big, mix(TRACK, COLORS[Role.GOOD], 0.45), [(middle, middle), *wedge])
+                around = pygame.Surface(big.get_size(), pygame.SRCALPHA)  # the wedge reaches beyond the circle
+                pygame.draw.circle(around, "white", (middle, middle), radius + width / 2)
+                big.blit(around, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+            pygame.draw.circle(big, clear, (middle, middle), radius - width / 2)
+            below = [_on_circle(middle, 2 * middle, at) for at in (ARC_DEGREES, 180, -ARC_DEGREES)]
+            pygame.draw.polygon(big, clear, [(middle, middle), *below])
+            for end in (-ARC_DEGREES, ARC_DEGREES):
+                pygame.draw.circle(big, color, _on_circle(middle, radius, end), width / 2)
+            ring = pygame.transform.smoothscale(big, (2 * half, 2 * half))
+            if color == TRACK:  # mostly clear, which this makes free to draw; the others are copied, which it slows
+                ring.set_alpha(255, pygame.RLEACCEL)
+            return ring
+
+        return c.kept(("ring", half, tuple(color), band), __draw)
+
+    def _ridden_arc(self, color: pygame.Color, half: int, degrees: float) -> pygame.Surface:
+        """The arc up to the needle: the part beyond is rubbed out, and the needle hides the rough edge."""
+        key = (tuple(color), half, degrees)
+        if self._arc_drawn is None or self._arc_drawn[0] != key:
+            arc = self._ring(color, half).copy()
+            beyond = [_on_circle(half, 2 * half, degrees + (185 - degrees) * step / 8) for step in range(9)]
+            pygame.draw.polygon(arc, (0, 0, 0, 0), [(half, half), *beyond])
+            self._arc_drawn = (key, arc)
+        return self._arc_drawn[1]
+
+    # The sides and the top.
+
+    def _left(self, left: Left, middle_y: float, width: float) -> None:
+        c = self._canvas
+        c.text(left.title, MARGIN, middle_y - 122, 30, SOFT, max_width=width)
+        size = min(164.0, 164 * width / c.number_width(left.clock.text, 164))
+        c.number(left.clock.text, MARGIN - 4, middle_y + 18, size, COLORS[left.clock.role])
+        c.text(left.note, MARGIN, middle_y + 60, 24, FAINT)
+        if left.next is not None:
+            c.text("Next", MARGIN, middle_y + 128, 20, FAINT)
+            c.text(left.next, MARGIN, middle_y + 160, 28, INK, BOLD, max_width=width)
+
+    def _metric(self, metric: Metric, right: float, y: float) -> None:
+        c = self._canvas
+        c.text(metric.label, right, y - 89, 20, SOFT, align="right")
+        unit = c.text(metric.unit, right, y, 34, FAINT, align="right")
+        c.number(metric.value.text, right - unit - 8, y, 92, INK, "right")
+
+    def _devices(self, devices: tuple[DeviceLine, ...], x: float, over: Action | None) -> None:
+        c = self._canvas
+        width = len(devices) * DEVICE_WIDTH
+        self._press(Action.DEVICES, x - 6, 20, width + 12, 70)
+        if over is Action.DEVICES:
+            c.box(x - 6, 20, width + 12, 70, SURFACE, 12)
+        for device in devices:
+            color = COLORS[device.role]
+            if device.role is Role.GOOD:
+                c.dot(x + 12, 46, 6, color)
+            else:
+                c.ring(x + 12, 46, 7, color, BACKGROUND)
+            room = DEVICE_WIDTH - 40
+            c.text(device.label, x + 28, 52, 19, INK, BOLD, max_width=room)
+            battery = c.width(device.battery, 17) + 10 if device.battery else 0
+            wrong = device.role is Role.ERROR
+            used = c.text(device.detail, x + 28, 76, 17, INK if wrong else FAINT, max_width=room - battery)
+            c.text(device.battery, x + 38 + used, 76, 17, SOFT)
+            x += DEVICE_WIDTH
+
+    # The strip.
+
+    def _draw_strip(self, view: View, x: float, y: float, width: float) -> None:
+        c = self._canvas
+        rect = c.rect(x, y, width, STRIP_HEIGHT)
+        span = span_s(view.elapsed_s, view.workout)
+        intensity = None if view.workout is None else view.workout.intensity_percent
+        key = (int(view.elapsed_s), len(view.power_history), intensity, rect.size)
+        if self._strip is None or self._strip[0] != key:
+            self._strip = (key, self._strip_image(view, rect.size, span))
+        c.surface.blit(self._strip[1], rect)
+        now_x = x + view.elapsed_s / span * width
+        c.box(now_x - 1.25, y - 8, 2.5, STRIP_HEIGHT + 8, INK)
+        c.dot(now_x, y - 8, 6, INK)
+
+    def _strip_image(self, view: View, size: tuple[int, int], span: int) -> pygame.Surface:
+        stroke_px = max(2, round(2 * self._canvas.unit_px))
+        top = top_w(view.power_history, view.workout)
+        scale = (size[1] - 2 * stroke_px) / top
+        if view.workout is None:
+            image = pygame.Surface(size)
+            image.fill(BACKGROUND)
+        else:
+            image = self._blocks_image(view, view.workout, size, span, scale).copy()
+        for line in power_lines(view.power_history, span, size[0]):
+            points = [(x, size[1] - watts * scale) for x, watts in line]
+            if len(points) == 1:
+                points.append((points[0][0] + 1, points[0][1]))
+            for row in range(stroke_px):
+                pygame.draw.aalines(image, INK, False, [(x, y + row) for x, y in points])
+        return image
+
+    def _blocks_image(
+        self, view: View, workout: WorkoutView, size: tuple[int, int], span: int, scale: float
+    ) -> pygame.Surface:
+        """The workout's steps. Slower to draw than the line, but they seldom change."""
+        ridden = sum(step.end_s <= view.elapsed_s for step in workout.steps)
+        key = (ridden, workout.intensity_percent, size, span, scale)
+        if self._blocks is None or self._blocks[0] != key:
+            width, height = size[0] * STRIP_OVERSIZE, size[1] * STRIP_OVERSIZE
+            big = pygame.Surface((width, height))
+            big.fill(BACKGROUND)
+            for index, step in enumerate(workout.steps):
+                if step.from_w is None or step.to_w is None:
+                    continue
+                left, right = step.start_s / span * width, step.end_s / span * width
+                gap = min(STRIP_OVERSIZE / 2, (right - left) / 4)
+                from_y, to_y = (height - watts * scale * STRIP_OVERSIZE for watts in (step.from_w, step.to_w))
+                corners = [(left + gap, height), (left + gap, from_y), (right - gap, to_y), (right - gap, height)]
+                pygame.draw.polygon(big, _block_color(step, ridden=index < ridden), corners)
+            self._blocks = (key, pygame.transform.smoothscale(big, size))
+        return self._blocks[1]
+
+    # The controls.
+
+    def _controls(self, said: Screen, y: float, over: Action | None) -> None:
+        """Every button and pair keeps its place, whatever else comes and goes."""
+        x = MARGIN
+        for button in said.buttons:
+            width = BUTTON_WIDTHS[button.action]
+            if button.action is Action.FULL_SCREEN:  # the window's rather than the ride's
+                self._button(button, self._canvas.w - MARGIN - width, y, width, over)
+            else:
+                self._button(button, x, y, width, over)
+                x += width + 12
+        for stepper in said.steppers:
+            place = 0 if stepper.more is Action.MORE_POWER else 1
+            self._stepper(stepper, x + 14 + place * (STEPPER_WIDTH + 22), y, over)
+
+    def _button(self, button: Button, x: float, y: float, width: float, over: Action | None) -> None:
+        c = self._canvas
+        fill, ink = (INK, BACKGROUND) if button.filled else (RAISED, INK)
+        c.box(x, y, width, BUTTON_HEIGHT, mix(fill, ink, 0.12 if over is button.action else 0), 12)
+        size, gap, arrow = (30 if len(button.label) == 1 else 22), 10, button.key in "←→↑↓"
+        room = c.width(button.label, size, BOLD) + gap + (18 if arrow else c.width(button.key, 18))
+        left, baseline = x + (width - room) / 2, y + BUTTON_HEIGHT / 2
+        used = c.text(button.label, left, baseline + size * 0.34, size, ink, BOLD)
+        faded = mix(ink, fill, 0.35)
+        if arrow:
+            c.arrow(left + used + gap + 9, baseline + 1, 18, faded, button.key)
+        else:
+            c.text(button.key, left + used + gap, baseline + 7, 18, faded)
+        self._press(button.action, x, y, width, BUTTON_HEIGHT)
+
+    def _stepper(self, stepper: Stepper, x: float, y: float, over: Action | None) -> None:
+        c = self._canvas
+        self._button(Button(stepper.less, "−", stepper.less_key), x, y, STEP_WIDTH, over)
+        self._button(Button(stepper.more, "+", stepper.more_key), x + STEPPER_WIDTH - STEP_WIDTH, y, STEP_WIDTH, over)
+        c.text(stepper.value, x + STEPPER_WIDTH / 2, y + 30, 26, INK, BOLD, "centre")
+        c.text(stepper.label, x + STEPPER_WIDTH / 2, y + 50, 15, FAINT, align="centre")
+
+    def _press(self, action: Action, x: float, y: float, w: float, h: float) -> None:
+        self.pressable[action] = self._canvas.rect(x, y, w, h)
+
+    # In front of it all.
+
+    def _notices(self, notices: tuple[Notice, ...]) -> None:
+        c = self._canvas
+        for row, notice in enumerate(notices):
+            width = min(c.w - 2 * MARGIN, c.width(notice.text, 21) + 68)
+            x, y = (c.w - width) / 2, 24 + row * 64
+            c.box(x, y, width, 54, RAISED, 14)
+            c.dot(x + 26, y + 27, 6, COLORS[Role.ERROR if notice.severity == "error" else Role.WARNING])
+            c.text(notice.text, x + 44, y + 34, 21, INK, max_width=width - 64)
+
+    def _veil(self, words: str) -> None:
+        c = self._canvas
+        veil = pygame.Surface(c.surface.get_size())
+        veil.set_alpha(170)
+        c.surface.blit(veil, (0, 0))
+        width = c.width(words, 44, BOLD) + 96
+        c.box((c.w - width) / 2, c.h / 2 - 68, width, 110, RAISED, 22)
+        c.text(words, c.w / 2, c.h / 2, 44, INK, BOLD, "centre")
+
+
+def _on_circle(middle: float, radius: float, degrees: float) -> tuple[float, float]:
+    """`degrees` clockwise from twelve o'clock."""
+    angle = math.radians(degrees - 90)
+    return middle + math.cos(angle) * radius, middle + math.sin(angle) * radius
+
+
+def _block_color(step: StepView, ridden: bool) -> pygame.Color:
+    return mix(BACKGROUND, NO_ZONE if step.zone is None else ZONES[step.zone], 0.34 if ridden else 0.62)

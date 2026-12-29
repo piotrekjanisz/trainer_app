@@ -5,6 +5,7 @@ description = "Ride an FTMS smart trainer in ERG or resistance mode from the ter
 requires-python = "==3.14.*"
 dependencies = [
     "bleak>=1.1",
+    "pygame-ce>=2.5.9",
     "textual>=8.2.8",
 ]
 

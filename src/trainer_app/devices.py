@@ -14,7 +14,7 @@ from trainer_app.simulator import Demo
 
 @dataclass(frozen=True)
 class Device:
-    label: str  # its row in the Devices pane
+    label: str  # on screen
     kind: str  # in messages, such as "No heart-rate strap found"
     service: str  # the Bluetooth service to look for
     simulated: Callable[[Demo], Connector]
@@ -32,7 +32,11 @@ SENSORS: dict[Source, Sensor] = {
         "Heart rate", "heart-rate strap", hrs.HEART_RATE_SERVICE, lambda demo: demo.strap, sensors.start_heart_rate
     ),
     Source.POWER_METER: Sensor(
-        "Power", "power meter", cps.CYCLING_POWER_SERVICE, lambda demo: demo.power_meter, sensors.start_power_meter
+        "Power meter",
+        "power meter",
+        cps.CYCLING_POWER_SERVICE,
+        lambda demo: demo.power_meter,
+        sensors.start_power_meter,
     ),
 }
 

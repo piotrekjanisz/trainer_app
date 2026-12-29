@@ -121,7 +121,7 @@ async def test_the_power_meter_drives_power_and_cadence_and_the_trainer_power_sh
         await _until(pilot, lambda: (_digits(app, "power"), _digits(app, "cadence")) == ("231", "70"))
         await _until(pilot, lambda: _digits(app, "trainer-power") != "--")
         assert app.query_one("#trainer-power").display
-        assert "● Power  Simulated power meter  00:00:00:00:00:02  battery 70%" in _text(app, "DevicePane Label")
+        assert "● Power meter  Simulated power meter  00:00:00:00:00:02  battery 70%" in _text(app, "DevicePane Label")
         power_meter.drop()
         await _until(pilot, lambda: _digits(app, "power") != "231")
         await _until(pilot, lambda: not app.query_one("#trainer-power").display)
@@ -360,7 +360,7 @@ async def test_without_a_remembered_trainer_the_picker_opens_and_the_trainer_pic
             "Heart rate",
             "  Polar H10  -55 dBm",
             "  None",
-            "Power",
+            "Power meter",
             "  None",
         ]
         await pilot.press("enter")

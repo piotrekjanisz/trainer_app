@@ -19,7 +19,7 @@ def test_there_is_a_section_for_each_kind_of_device_and_a_sensors_ends_with_none
     assert sections([], {}, {}) == [
         Section(Source.TRAINER, "Trainer", []),
         Section(Source.HEART_RATE_STRAP, "Heart rate", [Row(None, "")]),
-        Section(Source.POWER_METER, "Power", [Row(None, "")]),
+        Section(Source.POWER_METER, "Power meter", [Row(None, "")]),
     ]
 
 
