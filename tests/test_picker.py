@@ -1,5 +1,8 @@
 from trainer_app import cps, ftms, hrs
-from trainer_app.picker import Advertisement, Row, section
+from trainer_app.bluetooth import Advertisement
+from trainer_app.link import Connected, Looking
+from trainer_app.picker import Row, Section, sections
+from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
 
 SUITO = Advertisement("AA:00", "SUITO 123", -60, frozenset({ftms.FTMS_SERVICE, hrs.HEART_RATE_SERVICE}))
@@ -8,21 +11,30 @@ POLAR = Advertisement("CC:00", "Polar H10", -50, frozenset({hrs.HEART_RATE_SERVI
 HEADPHONES = Advertisement("DD:00", "Headphones", -40, frozenset())
 
 
+def _rows(all_sections: list[Section], source: Source) -> list[Row]:
+    return next(section.rows for section in all_sections if section.source is source)
+
+
+def test_there_is_a_section_for_each_kind_of_device_and_a_sensors_ends_with_none() -> None:
+    assert sections([], {}, {}) == [
+        Section(Source.TRAINER, "Trainer", []),
+        Section(Source.HEART_RATE_STRAP, "Heart rate", [Row(None, "")]),
+        Section(Source.POWER_METER, "Power", [Row(None, "")]),
+    ]
+
+
 def test_a_section_lists_the_devices_advertising_its_service_with_their_signal() -> None:
-    assert section(ftms.FTMS_SERVICE, False, None, False, [HEADPHONES, SUITO, POLAR, KICKR]) == [
+    assert _rows(sections([HEADPHONES, SUITO, POLAR, KICKR], {}, {}), Source.TRAINER) == [
         Row(KnownDevice("AA:00", "SUITO 123"), "-60 dBm"),
         Row(KnownDevice("BB:00", "KICKR CORE"), "-75 dBm"),
     ]
 
 
-def test_a_sensor_section_ends_with_none() -> None:
-    assert section(cps.CYCLING_POWER_SERVICE, True, None, False, []) == [Row(None, "")]
-
-
 def test_the_device_in_use_comes_first_even_when_the_scan_does_not_see_it() -> None:
     in_use = KnownDevice("EE:00", "Assioma")
     meter = Advertisement("FF:00", "Favero", -70, frozenset({cps.CYCLING_POWER_SERVICE}))
-    assert section(cps.CYCLING_POWER_SERVICE, True, in_use, True, [meter]) == [
+    chosen, statuses = {Source.POWER_METER: in_use}, {Source.POWER_METER: Connected("Assioma", "EE:00")}
+    assert _rows(sections([meter], chosen, statuses), Source.POWER_METER) == [
         Row(in_use, "in use"),
         Row(KnownDevice("FF:00", "Favero"), "-70 dBm"),
         Row(None, ""),
@@ -31,14 +43,14 @@ def test_the_device_in_use_comes_first_even_when_the_scan_does_not_see_it() -> N
 
 def test_the_remembered_device_comes_first_while_it_is_looked_for_and_is_listed_once() -> None:
     remembered = KnownDevice("BB:00", "KICKR CORE")
-    assert section(ftms.FTMS_SERVICE, False, remembered, False, [SUITO, KICKR]) == [
+    chosen, statuses = {Source.TRAINER: remembered}, {Source.TRAINER: Looking()}
+    assert _rows(sections([SUITO, KICKR], chosen, statuses), Source.TRAINER) == [
         Row(remembered, "remembered, looking"),
         Row(KnownDevice("AA:00", "SUITO 123"), "-60 dBm"),
     ]
 
 
 def test_a_device_advertising_two_services_is_listed_in_both_sections() -> None:
-    assert Row(KnownDevice("AA:00", "SUITO 123"), "-60 dBm") in section(
-        hrs.HEART_RATE_SERVICE, True, None, False, [SUITO]
-    )
-    assert Row(KnownDevice("AA:00", "SUITO 123"), "-60 dBm") in section(ftms.FTMS_SERVICE, False, None, False, [SUITO])
+    shown = sections([SUITO], {}, {})
+    assert Row(KnownDevice("AA:00", "SUITO 123"), "-60 dBm") in _rows(shown, Source.HEART_RATE_STRAP)
+    assert Row(KnownDevice("AA:00", "SUITO 123"), "-60 dBm") in _rows(shown, Source.TRAINER)

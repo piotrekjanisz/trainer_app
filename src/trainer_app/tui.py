@@ -16,10 +16,11 @@ from textual.widgets import Digits, Footer, Input, Label, OptionList, Sparkline
 from textual.widgets.option_list import Option
 from textual.worker import Worker, WorkerCancelled
 
-from trainer_app.devices import DEVICES, SENSORS
+from trainer_app.bluetooth import Advertisement
+from trainer_app.devices import DEVICES
 from trainer_app.link import Connected, Looking, Retrying, Status
 from trainer_app.modes import Erg, Resistance, describe
-from trainer_app.picker import Advertisement, Row, section
+from trainer_app.picker import Row, sections
 from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.readings import Source
 from trainer_app.ride import Ride
@@ -222,14 +223,11 @@ class DevicePicker(ModalScreen[None]):
         highlighted = options.highlighted_option
         self._rows = {}
         shown: list[Option] = []
-        for source, description in DEVICES.items():
-            shown.append(Option(Text(description.label, style="bold"), disabled=True))
-            device = self._ride.chosen.get(source)
-            connected = isinstance(self._ride.statuses.get(source), Connected)
-            seen = list(self._seen.values())
-            for row in section(description.service, source in SENSORS, device, connected, seen):
-                key = f"{source.name}/{'' if row.device is None else row.device.address}"
-                self._rows[key] = (source, row)
+        for section in sections(list(self._seen.values()), self._ride.chosen, self._ride.statuses):
+            shown.append(Option(Text(section.label, style="bold"), disabled=True))
+            for row in section.rows:
+                key = f"{section.source.name}/{'' if row.device is None else row.device.address}"
+                self._rows[key] = (section.source, row)
                 name = "None" if row.device is None else row.device.name
                 shown.append(Option(f"  {name}  {row.note}".rstrip(), id=key))
         options.clear_options()

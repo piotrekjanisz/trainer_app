@@ -1,22 +1,16 @@
-"""The device picker's rows: what a scan has seen, and the device in use or remembered, for one kind of device.
+"""The device picker's rows, for each kind of device: what a scan has seen, and the device in use or remembered.
 
 No Bluetooth or screen here.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from trainer_app.bluetooth import Advertisement
+from trainer_app.devices import DEVICES, SENSORS, Device
+from trainer_app.link import Connected, Status
+from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
-
-
-@dataclass(frozen=True)
-class Advertisement:
-    """A device a scan has seen."""
-
-    address: str  # on macOS, CoreBluetooth's per-machine UUID
-    name: str
-    rssi: int  # signal strength, in dBm
-    services: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -25,19 +19,36 @@ class Row:
     note: str
 
 
-def section(
-    service: str, sensor: bool, current: KnownDevice | None, connected: bool, seen: Sequence[Advertisement]
-) -> list[Row]:
-    """The rows for the kind of device offering `service`; a sensor's end with None.
+@dataclass(frozen=True)
+class Section:
+    """One kind of device: the one in use or remembered comes first, and a sensor's rows end with None."""
 
-    `current` is the device in use or remembered for that kind, and `connected` whether it is in use.
-    """
-    rows = [] if current is None else [Row(current, "in use" if connected else "remembered, looking")]
+    source: Source
+    label: str
+    rows: list[Row]
+
+
+def sections(
+    seen: Sequence[Advertisement], chosen: Mapping[Source, KnownDevice], statuses: Mapping[Source, Status]
+) -> list[Section]:
+    """`chosen` are the devices in use or remembered, and `statuses` say which of them are in use."""
+    return [
+        Section(source, device.label, _rows(source, device, seen, chosen.get(source), statuses.get(source)))
+        for source, device in DEVICES.items()
+    ]
+
+
+def _rows(
+    source: Source, kind: Device, seen: Sequence[Advertisement], current: KnownDevice | None, status: Status | None
+) -> list[Row]:
+    rows = (
+        [] if current is None else [Row(current, "in use" if isinstance(status, Connected) else "remembered, looking")]
+    )
     rows += [
         Row(KnownDevice(ad.address, ad.name), f"{ad.rssi} dBm")
         for ad in seen
-        if service in ad.services and (current is None or ad.address != current.address)
+        if kind.service in ad.services and (current is None or ad.address != current.address)
     ]
-    if sensor:
+    if source in SENSORS:
         rows.append(Row(None, ""))
     return rows
