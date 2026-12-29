@@ -61,7 +61,7 @@ def _workout_line(workout: WorkoutView) -> str:
     following = ""
     if workout.step_index + 1 < len(workout.steps):
         next_step = workout.steps[workout.step_index + 1]
-        following = f"next {clock(next_step.end_s - next_step.start_s)} {_describe_step(next_step)}"
+        following = f"next {clock(next_step.duration_s)} {_describe_step(next_step)}"
     return " · ".join(part for part in (where, target, following) if part)
 
 

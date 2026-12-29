@@ -77,16 +77,6 @@ def _watts(target: Target) -> int:
     return target.watts
 
 
-def _target_w(step: Step, into_s: float) -> float | None:
-    match step:
-        case Steady(target=target):
-            return _watts(target)
-        case Ramp(duration_s=duration_s, start=start, end=end):
-            return _watts(start) + (_watts(end) - _watts(start)) * into_s / duration_s
-        case FreeRide():
-            return None
-
-
 @dataclass(frozen=True)
 class RiddenStep:
     """A step at its place in the workout, with the repeats unrolled."""
@@ -99,6 +89,24 @@ class RiddenStep:
     @property
     def end_s(self) -> int:
         return self.start_s + self.step.duration_s
+
+    @property
+    def ends_w(self) -> tuple[int, int] | None:
+        """The targets it starts and ends at, the same for a steady step; None in a free-ride step."""
+        match self.step:
+            case Steady(target=target):
+                return _watts(target), _watts(target)
+            case Ramp(start=start, end=end):
+                return _watts(start), _watts(end)
+            case FreeRide():
+                return None
+
+    def target_w(self, into_s: float) -> float | None:
+        """The target `into_s` seconds into the step, which a ramp moves evenly; None in a free-ride step."""
+        if self.ends_w is None:
+            return None
+        start_w, end_w = self.ends_w
+        return start_w + (end_w - start_w) * into_s / self.step.duration_s
 
 
 @dataclass(frozen=True)
@@ -148,5 +156,5 @@ class Workout:
         """Where the rider is `seconds` into the workout; None once it is over."""
         for index, ridden in enumerate(self.ridden):
             if seconds < ridden.end_s:
-                return Moment(index, _target_w(ridden.step, seconds - ridden.start_s), ridden.end_s - seconds)
+                return Moment(index, ridden.target_w(seconds - ridden.start_s), ridden.end_s - seconds)
         return None

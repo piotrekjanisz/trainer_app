@@ -511,3 +511,16 @@ def test_right_after_a_workout_ridden_in_resistance_mode_ends_only_the_resistanc
     assert _adjustable(control, 10) == (False, True)
     control.nudge_resistance(up=True, at=10)
     assert (control.view(10).wanted, control.view(10).workout_done) == (Resistance(41), False)
+
+
+def test_a_target_is_not_matched_while_the_trainer_is_away() -> None:
+    control = _connected()
+    bike = Bike(control, share=0.97)
+    control.target(Erg(200), at=0)
+    bike.ride(0, 80)
+    assert control.view(80).matched is True
+    control.trainer_lost()
+    view = control.view(80)
+    assert (view.wanted, view.pending, view.matched) == (Erg(200), True, False)
+    control.trainer_connected(TRAINER, at=81)
+    assert control.view(81).matched is True

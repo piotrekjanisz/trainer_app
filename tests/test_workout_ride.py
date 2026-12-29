@@ -237,3 +237,10 @@ def test_once_the_workout_is_over_it_wants_nothing_more_of_the_trainer_and_has_n
     _ride(ride, 0, 59)
     assert ride.view(59.9) is not None
     assert (ride.view(60), ride.wanted(60)) == (None, None)
+
+
+def test_a_ramp_of_no_length_is_listed_with_both_its_ends_and_skipped() -> None:
+    ride = WorkoutRide(Workout("W", (Ramp(0, Watts(100), Watts(200)), Steady(60, Watts(200)))), ftp=200)
+    view = _view(ride, 0)
+    assert view.steps[0] == StepView(0, 0, None, None, True, 100, 200, Zone.Z2)
+    assert (view.step_index, view.target_w) == (1, 200)

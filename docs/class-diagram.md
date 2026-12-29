@@ -95,6 +95,8 @@ classDiagram
             +pending
             +matched
             +shown
+            +trainer_power_w
+            +show_trainer_power
             +power_graph
             +match
             +workout
@@ -119,6 +121,7 @@ classDiagram
         class StepView {
             +start_s
             +end_s
+            +duration_s
             +label
             +repeat
             +ramp
@@ -196,6 +199,8 @@ classDiagram
             +start_s
             +end_s
             +repeat
+            +ends_w
+            +target_w(into_s) float | None
         }
         class Moment {
             +index

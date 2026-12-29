@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from trainer_app.modes import Erg, Mode, Resistance, nudged_resistance
 from trainer_app.power_zone import Zone, percent_of_ftp
 from trainer_app.readings import Sample
-from trainer_app.workout import FreeRide, Ramp, RiddenStep, Target, Watts, Workout
+from trainer_app.workout import Ramp, RiddenStep, Workout
 
 PEDALLING_RPM = 20
 MIN_INTENSITY_PERCENT = 50
@@ -33,6 +33,10 @@ class StepView:
     from_w: int | None
     to_w: int | None
     zone: Zone | None  # a ramp's is that of its middle; None in a free-ride step or without an FTP
+
+    @property
+    def duration_s(self) -> int:
+        return self.end_s - self.start_s
 
 
 @dataclass(frozen=True)
@@ -183,11 +187,11 @@ class WorkoutRide:
     def _step_view(self, ridden: RiddenStep) -> StepView:
         step = ridden.step
         from_w = to_w = zone = None
-        if not isinstance(step, FreeRide):
-            start, end = (step.start, step.end) if isinstance(step, Ramp) else (step.target, step.target)
-            from_w, to_w = self._scaled(_w(start)), self._scaled(_w(end))
+        if ridden.ends_w is not None:
+            start_w, end_w = ridden.ends_w
+            from_w, to_w = self._scaled(start_w), self._scaled(end_w)
             if self._ftp is not None:
-                zone = Zone.of(self._scaled((_w(start) + _w(end)) / 2), self._ftp)
+                zone = Zone.of(self._scaled((start_w + end_w) / 2), self._ftp)
         return StepView(
             start_s=ridden.start_s,
             end_s=ridden.end_s,
@@ -201,8 +205,3 @@ class WorkoutRide:
 
     def _scaled(self, target_w: float) -> int:
         return round(target_w * self.intensity_percent / 100)
-
-
-def _w(target: Target) -> int:
-    assert isinstance(target, Watts), "the workout is in watts"
-    return target.watts

@@ -79,6 +79,14 @@ def test_an_erg_target_corrected_by_power_match_is_matched() -> None:
     assert _target(control, 80) == "Target: resistance 40%"
 
 
+def test_without_a_trainer_a_target_is_not_matched() -> None:
+    control = _connected()
+    control.target(Erg(200), at=0)
+    _ride(control, 0, 80, meter=True)
+    control.trainer_lost()
+    assert _target(control, 80) == "Target: ERG 200 W ..."
+
+
 THRESHOLD = Workout(
     "Threshold",
     (

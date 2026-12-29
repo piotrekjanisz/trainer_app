@@ -41,7 +41,7 @@ class View:
 
     wanted: Mode
     pending: bool  # the trainer has not taken `wanted` on yet
-    matched: bool  # power match is correcting an ERG target
+    matched: bool  # power match is correcting an ERG target; never without a trainer
     shown: Sample  # each metric from its preferred source, or its fallback
     trainer_power_w: float | None  # TRAINER W, beside the power meter's
     show_trainer_power: bool  # while the power meter is sending
@@ -199,7 +199,7 @@ class RideControl:
         return View(
             wanted=self._wanted,
             pending=self._wanted != self._confirmed,
-            matched=isinstance(self._wanted, Erg) and self._power_match.matched,
+            matched=self._connected and isinstance(self._wanted, Erg) and self._power_match.matched,
             shown=self._readings.shown(at),
             trainer_power_w=self._readings.latest(Source.TRAINER, at).power_w,
             show_trainer_power=self._meter_sending(at),
