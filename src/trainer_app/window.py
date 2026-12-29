@@ -5,8 +5,10 @@ that would look like the last is not drawn at all.
 """
 
 import asyncio
+import signal
 import time
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import replace
 from typing import Never
 
@@ -78,6 +80,8 @@ class RideWindow:
 
     async def run(self) -> None:
         """Until the rider quits, or it is cancelled; the devices are disconnected before it returns."""
+        with suppress(NotImplementedError):  # on Windows. Before SDL starts, which would take it for closing the window
+            asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, self._end)
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_allow_screensaver(False)
@@ -105,6 +109,10 @@ class RideWindow:
             pygame.quit()
         if not riding.cancelled():
             riding.result()  # raises what ended it
+
+    def _end(self) -> None:
+        """Told to by the system: without asking."""
+        self._quitting = True
 
     async def _frames(self, window: pygame.Window, riding: asyncio.Task[Never]) -> None:
         while not self._quitting and not riding.done():

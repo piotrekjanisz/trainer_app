@@ -1,4 +1,4 @@
-"""Ride an FTMS trainer in ERG or resistance mode from the terminal."""
+"""Ride an FTMS trainer in ERG or resistance mode."""
 
 import argparse
 import asyncio
@@ -16,7 +16,6 @@ from trainer_app.remembered import state_path
 from trainer_app.ride import Ride
 from trainer_app.rig import Rig
 from trainer_app.simulator import Demo
-from trainer_app.tui import RideApp
 from trainer_app.window import RideWindow
 from trainer_app.workout import Workout
 
@@ -28,11 +27,6 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--workout", type=Path, metavar="FILE", help="ride this workout, written in intervals.icu's workout text"
-    )
-    parser.add_argument(
-        "--window",
-        action="store_true",
-        help="the new graphical screen, which cannot type targets or choose devices yet",
     )
     return parser.parse_args(argv)
 
@@ -76,11 +70,8 @@ def main() -> None:
     else:
         rig = Rig.remembered(state_path(os.environ, windows), _bluetooth_connector)
     ride = Ride(rig, workout, settings.ftp)
-    if arguments.window:
-        with suppress(KeyboardInterrupt):  # Ctrl+C in the terminal quits, once the devices are disconnected
-            asyncio.run(RideWindow(ride, scan, settings.ftp).run())
-    else:
-        RideApp(ride, scan).run()
+    with suppress(KeyboardInterrupt):  # Ctrl+C in the terminal quits, once the devices are disconnected
+        asyncio.run(RideWindow(ride, scan, settings.ftp).run())
 
 
 if __name__ == "__main__":

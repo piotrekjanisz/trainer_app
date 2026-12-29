@@ -97,15 +97,10 @@ def test_beyond_15_percent_it_stops_following_until_the_power_meter_is_back_insi
     assert abs(recovered[-1] - 190) < 2
 
 
-def test_while_the_power_meter_is_away_it_keeps_the_corrected_target_but_is_not_matched() -> None:
+def test_while_the_power_meter_is_away_it_keeps_the_corrected_target() -> None:
     match = PowerMatch()
-    assert not match.matched  # still learning
     _ride(match, 0, 99, Erg(200), trainer_w=200, meter_w=210)
-    assert match.matched
     assert set(_ride(match, 100, 399, Erg(200), trainer_w=200, meter_w=None)) == {190}
-    assert not match.matched
-    _ride(match, 400, 401, Erg(200), trainer_w=200, meter_w=210)
-    assert match.matched
 
 
 def test_the_ratio_carries_over_to_a_new_wanted_watts() -> None:

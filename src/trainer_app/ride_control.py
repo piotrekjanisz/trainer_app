@@ -4,7 +4,6 @@ Pure: time comes in as `at` on every call, and trainer writes go out as data (`n
 what the trainer took on (`write_finished`). No Bluetooth or screen here.
 """
 
-from collections import deque
 from dataclasses import dataclass
 from typing import Literal
 
@@ -17,7 +16,6 @@ from trainer_app.trainer import Capabilities, Rejected
 from trainer_app.workout import Workout
 from trainer_app.workout_ride import WorkoutRide, WorkoutView
 
-POWER_GRAPH_POINTS = 240
 IN_TARGET_MARGIN = 0.05
 NO_ERG_WORKOUT = "This trainer does not accept power targets (no ERG over FTMS): set the resistance with r, up and down"
 
@@ -43,13 +41,10 @@ class View:
     """The facts of the ride; what to show of them, and in what words, is the front end's choice."""
 
     wanted: Mode
-    pending: bool  # the trainer has not taken `wanted` on yet
-    matched: bool  # power match is correcting an ERG target; never without a trainer
     shown: Sample  # each metric from its preferred source, or its fallback
-    trainer_power_w: float | None  # TRAINER W, beside the power meter's
+    trainer_power_w: float | None  # beside the power meter's
     show_trainer_power: bool  # while the power meter is sending
-    power_graph: tuple[float, ...]  # the power shown, oldest first
-    match: Learning | Correction | None  # the MATCH metric; None hides it
+    match: Learning | Correction | None  # None while switched off or without a power meter
     elapsed_s: float  # the ride's clock: the time ridden
     stopped: bool  # the clock, which it also is before the first pedal stroke
     pedalling_starts_it: bool  # a stopped clock goes on by pedalling, rather than only with space
@@ -64,7 +59,7 @@ class View:
 
 class RideControl:
     def __init__(self, at: float, workout: Workout | None = None, ftp: int | None = None) -> None:
-        """`workout` is in watts; with the rider's FTP, its view also has targets as % FTP, and power zones."""
+        """`workout` is in watts; with the rider's FTP, its view also has power zones."""
         self._clock = RideClock()
         self._workout = None if workout is None else WorkoutRide(workout, ftp)
         self._workout_over = False  # Extensions are ridden, with the rider in manual control
@@ -80,16 +75,12 @@ class RideControl:
         self._readings = Readings()
         self._power_history = PowerHistory()
         self._power_match = PowerMatch()
-        self._power_graph = deque([0.0] * POWER_GRAPH_POINTS, maxlen=POWER_GRAPH_POINTS)
 
     def record(self, source: Source, sample: Sample, at: float) -> None:
         """A sample from a trainer or sensor."""
         self._readings.record(source, sample, at)
         if sample.power_w is not None:
             self._power_history.record(source, sample.power_w, at)
-        shown_w = self._readings.shown(at).power_w
-        if source is self._power_source(at) and shown_w is not None:  # one point per sample of the power shown
-            self._power_graph.append(shown_w)
 
     def tick(self, at: float) -> None:
         """About once a second: power match learns, the clock and the power history go on, and so does a workout."""
@@ -214,12 +205,9 @@ class RideControl:
         mean_w, target_w = self._mean_power_w(at), self._target_w(ride, elapsed_s)
         return View(
             wanted=self._wanted,
-            pending=self._wanted != self._confirmed,
-            matched=self._connected and isinstance(self._wanted, Erg) and self._power_match.matched,
             shown=self._readings.shown(at),
             trainer_power_w=self._readings.latest(Source.TRAINER, at).power_w,
             show_trainer_power=self._meter_sending(at),
-            power_graph=tuple(self._power_graph),
             match=self._power_match.reading(),
             elapsed_s=elapsed_s,
             stopped=self._clock.stopped(at),

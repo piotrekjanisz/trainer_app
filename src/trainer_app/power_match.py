@@ -99,13 +99,8 @@ class PowerMatch:
         """The wanted watts a trainer target stands for: the other way round from `target`."""
         return round(trainer_w * self._applied_ratio) if self.on else trainer_w
 
-    @property
-    def matched(self) -> bool:
-        """Whether the trainer is following the power meter right now."""
-        return self.on and self._meter_sending and self._learned_ratio is not None and not self._beyond_limit()
-
     def reading(self) -> Learning | Correction | None:
-        """What the MATCH metric shows; None while switched off or while the power meter is away."""
+        """What the correction reads; None while switched off or while the power meter is away."""
         if not self.on or not self._meter_sending:
             return None
         if self._window_ratio is None:

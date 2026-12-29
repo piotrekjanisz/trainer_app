@@ -38,12 +38,8 @@ def _settle(
     return written
 
 
-PENDING, TAKEN_ON = True, False
-
-
-def _wanted(control: RideControl, at: float) -> tuple[Mode, bool]:
-    view = control.view(at)
-    return view.wanted, view.pending
+def _wanted(control: RideControl, at: float) -> Mode:
+    return control.view(at).wanted
 
 
 def _workout(control: RideControl, at: float) -> WorkoutView:
@@ -56,10 +52,10 @@ def test_a_typed_target_goes_to_the_trainer_once_connected_and_shows_once_the_tr
     control = RideControl(at=0)
     control.target(Erg(200), at=0)
     assert control.next_write(0) is None  # no trainer yet
-    assert _wanted(control, 0) == (Erg(200), PENDING)
+    assert _wanted(control, 0) == Erg(200)
     control.trainer_connected(TRAINER, at=0)
     assert _settle(control, 0) == [Erg(200)]
-    assert _wanted(control, 0) == (Erg(200), TAKEN_ON)
+    assert _wanted(control, 0) == Erg(200)
 
 
 def _connected(at: float = 0, capabilities: Capabilities = TRAINER, workout: Workout | None = None) -> RideControl:
@@ -78,7 +74,7 @@ def test_one_write_at_a_time_and_a_change_made_while_it_is_out_is_sent_next() ->
     assert control.next_write(0) is None
     control.write_finished(first, Erg(200))
     assert _settle(control, 0) == [Erg(210)]
-    assert _wanted(control, 0) == (Erg(210), TAKEN_ON)
+    assert _wanted(control, 0) == Erg(210)
 
 
 def _adjustable(control: RideControl, at: float) -> tuple[bool, bool]:
@@ -98,7 +94,7 @@ def test_in_erg_the_power_moves_by_5_w_and_there_is_no_resistance_to_change() ->
     assert _settle(control, 0) == [Erg(195)]
     control.nudge_resistance(up=True, at=0)
     assert _settle(control, 0) == []
-    assert _wanted(control, 0) == (Erg(195), TAKEN_ON)
+    assert _wanted(control, 0) == Erg(195)
 
 
 def test_in_resistance_mode_the_resistance_moves_by_1_percent_and_there_is_no_power_to_change() -> None:
@@ -112,7 +108,7 @@ def test_in_resistance_mode_the_resistance_moves_by_1_percent_and_there_is_no_po
     assert _settle(control, 0) == [Resistance(49)]
     control.nudge_power(up=True, at=0)
     assert _settle(control, 0) == []
-    assert _wanted(control, 0) == (Resistance(49), TAKEN_ON)
+    assert _wanted(control, 0) == Resistance(49)
 
 
 def test_the_resistance_moves_by_the_trainers_own_step_when_that_is_more_than_1_percent() -> None:
@@ -127,7 +123,7 @@ def test_a_target_beyond_the_trainers_range_shows_as_the_trainer_clamped_it() ->
     control = _connected()
     control.target(Erg(9999), at=0)
     _settle(control, 0)
-    assert _wanted(control, 0) == (Erg(900), TAKEN_ON)
+    assert _wanted(control, 0) == Erg(900)
 
 
 def test_a_rejected_target_falls_back_to_the_last_accepted_one_saying_why() -> None:
@@ -139,7 +135,7 @@ def test_a_rejected_target_falls_back_to_the_last_accepted_one_saying_why() -> N
     assert write is not None
     notice = control.write_finished(write, Rejected("Trainer rejected resistance 40%: FAILED"))
     assert notice == Notice("Trainer rejected resistance 40%: FAILED", "error")
-    assert _wanted(control, 0) == (Erg(150), TAKEN_ON)
+    assert _wanted(control, 0) == Erg(150)
     assert _settle(control, 0) == []
 
 
@@ -149,7 +145,7 @@ def test_until_a_mode_is_picked_there_is_no_power_or_resistance_to_change() -> N
     control.nudge_power(up=True, at=0)
     control.nudge_resistance(up=True, at=0)
     assert _settle(control, 0) == []
-    assert _wanted(control, 0) == (Free(), TAKEN_ON)
+    assert _wanted(control, 0) == Free()
 
 
 def test_a_reconnected_trainer_is_sent_the_target_again() -> None:
@@ -160,7 +156,7 @@ def test_a_reconnected_trainer_is_sent_the_target_again() -> None:
     assert control.next_write(1) is None
     control.trainer_connected(TRAINER, at=2)
     assert _settle(control, 2) == [Erg(200)]
-    assert _wanted(control, 2) == (Erg(200), TAKEN_ON)
+    assert _wanted(control, 2) == Erg(200)
 
 
 def test_the_answer_to_a_write_out_when_the_trainer_dropped_is_ignored() -> None:
@@ -174,7 +170,7 @@ def test_the_answer_to_a_write_out_when_the_trainer_dropped_is_ignored() -> None
     control.write_finished(lost, Rejected("too late"))
     assert resent is not None and resent.target == Erg(200)
     control.write_finished(resent, Erg(200))
-    assert _wanted(control, 1) == (Erg(200), TAKEN_ON)
+    assert _wanted(control, 1) == Erg(200)
 
 
 def test_the_power_meter_gives_power_and_cadence_with_the_trainers_power_beside_it_until_it_goes_quiet() -> None:
@@ -188,17 +184,6 @@ def test_the_power_meter_gives_power_and_cadence_with_the_trainers_power_beside_
     control.record(Source.TRAINER, Sample(power_w=205, cadence_rpm=81, speed_kmh=30), at=3.5)
     view = control.view(4)  # the power meter is stale 3 s after its last sample
     assert (view.shown, view.show_trainer_power) == (Sample(205, 81, 30, None), False)
-
-
-def test_the_power_graph_has_a_point_for_each_sample_of_the_power_shown() -> None:
-    control = _connected()
-    assert control.view(0).power_graph == (0.0,) * 240
-    control.record(Source.TRAINER, Sample(power_w=200), at=0)
-    control.record(Source.POWER_METER, Sample(power_w=231), at=0.5)
-    control.record(Source.TRAINER, Sample(power_w=205), at=1)  # not shown: the power meter's is
-    control.record(Source.POWER_METER, Sample(power_w=245), at=1.5)
-    graph = control.view(1.5).power_graph
-    assert (len(graph), graph[-3:]) == (240, (200, 231, 245))
 
 
 class Bike:
@@ -238,7 +223,7 @@ def test_with_a_power_meter_erg_holds_the_wanted_watts_as_the_power_meter_reads_
     bike.ride(31, 80)  # the first ratio comes after 60 s of usable riding, from 10 s after the target was set
     assert bike.written == [Erg(200), Erg(206)]  # 200 / 0.97
     view = control.view(80)
-    assert (view.wanted, view.matched, view.match) == (Erg(200), True, Correction(-3.0, Level.OK))
+    assert (view.wanted, view.match) == (Erg(200), Correction(-3.0, Level.OK))
 
 
 def test_m_switches_power_match_off_and_on() -> None:
@@ -249,11 +234,11 @@ def test_m_switches_power_match_off_and_on() -> None:
     control.toggle_power_match()
     bike.ride(81, 81)
     view = control.view(81)
-    assert (bike.written[-1], view.wanted, view.matched, view.match) == (Erg(200), Erg(200), False, None)
+    assert (bike.written[-1], view.wanted, view.match) == (Erg(200), Erg(200), None)
     control.toggle_power_match()
     bike.ride(82, 82)
     view = control.view(82)
-    assert (bike.written[-1], view.wanted, view.matched) == (Erg(206), Erg(200), True)
+    assert (bike.written[-1], view.wanted) == (Erg(206), Erg(200))
 
 
 def test_a_power_meter_far_off_the_trainer_shows_an_error_and_is_not_followed() -> None:
@@ -262,10 +247,9 @@ def test_a_power_meter_far_off_the_trainer_shows_an_error_and_is_not_followed() 
     control.target(Erg(200), at=0)
     bike.ride(0, 80)
     view = control.view(80)
-    assert (bike.written, view.wanted, view.matched, view.match) == (
+    assert (bike.written, view.wanted, view.match) == (
         [Erg(200)],
         Erg(200),
-        False,
         Correction(50.0, Level.ERROR),
     )
 
@@ -277,7 +261,7 @@ def test_a_corrected_target_beyond_the_trainers_range_shows_the_watts_the_power_
     bike.ride(0, 80)
     assert bike.written == [Erg(880), Erg(926), Erg(900)]  # 880 / 0.95, which the trainer clamps to its 900 W
     view = control.view(80)
-    assert (view.wanted, view.matched) == (Erg(855), True)  # 900 W at the trainer, as the meter reads
+    assert view.wanted == Erg(855)  # 900 W at the trainer, as the meter reads
 
 
 def test_another_power_meter_or_trainer_starts_power_match_afresh_keeping_it_on_or_off() -> None:
@@ -342,7 +326,7 @@ def test_in_resistance_mode_a_workout_has_both_its_intensity_and_the_resistance_
     control.nudge_power(up=False, at=2)
     bike.ride(3, 3)
     assert bike.written == [Resistance(40), Resistance(41)]  # still in resistance mode
-    assert _wanted(control, 3) == (Resistance(41), TAKEN_ON)
+    assert _wanted(control, 3) == Resistance(41)
     assert (control.view(3).target_w, _workout(control, 3).intensity_percent) == (198, 99)
 
 
@@ -404,26 +388,6 @@ def test_a_trainer_without_erg_rides_a_workout_that_starts_with_a_free_ride_step
     bike.ride(0, 3)
     assert control.view(3).target_w == 200
     assert all(isinstance(target, Resistance) for target in bike.written)
-
-
-def test_during_a_workout_a_target_the_trainer_has_yet_to_take_on_is_pending_too() -> None:
-    control = _connected(workout=Workout("W", (Steady(60, Watts(200)),)))
-    assert _wanted(control, 0) == (Erg(200), PENDING)
-    _settle(control, 0)
-    assert _wanted(control, 0) == (Erg(200), TAKEN_ON)
-
-
-def test_a_target_is_not_matched_while_the_trainer_is_away() -> None:
-    control = _connected()
-    bike = Bike(control, share=0.97)
-    control.target(Erg(200), at=0)
-    bike.ride(0, 80)
-    assert control.view(80).matched is True
-    control.trainer_lost()
-    view = control.view(80)
-    assert (view.wanted, view.pending, view.matched) == (Erg(200), True, False)
-    control.trainer_connected(TRAINER, at=81)
-    assert control.view(81).matched is True
 
 
 def test_space_pauses_the_clock_and_the_trainer_keeps_its_target() -> None:

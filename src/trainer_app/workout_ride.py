@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 
 from trainer_app.modes import Erg, Mode, Resistance, nudged_resistance
-from trainer_app.power_zone import Zone, percent_of_ftp
+from trainer_app.power_zone import Zone
 from trainer_app.workout import Ramp, RiddenStep, Workout
 
 MIN_INTENSITY_PERCENT = 50
@@ -45,7 +45,6 @@ class WorkoutView:
     interval_left_s: int  # whole seconds left in the current step or Extension, rounded up
     ending_soon: bool  # the current step, which may be the last, ends within ENDING_SOON_S; never an Extension
     intensity_percent: int
-    target_percent_ftp: int | None  # the current target's; None without a target or an FTP
 
     @property
     def over(self) -> bool:
@@ -56,7 +55,7 @@ class WorkoutRide:
     """Every `elapsed_s` is the time ridden, as the ride's clock has it."""
 
     def __init__(self, workout: Workout, ftp: int | None = None) -> None:
-        """`workout` has its targets in watts; with the rider's FTP, the view also has them as % FTP, and power zones."""
+        """`workout` has its targets in watts; with the rider's FTP, the view also has power zones."""
         self._workout = workout
         self._ftp = ftp
         self.intensity_percent = 100
@@ -112,7 +111,6 @@ class WorkoutRide:
         else:
             left_s = moment.time_left_s
         interval_left_s = math.ceil(left_s)
-        target_w = self.target_w(elapsed_s)
         return WorkoutView(
             name=self._workout.name,
             duration_s=self._workout.duration_s,
@@ -121,7 +119,6 @@ class WorkoutRide:
             interval_left_s=interval_left_s,
             ending_soon=moment is not None and interval_left_s <= ENDING_SOON_S,
             intensity_percent=self.intensity_percent,
-            target_percent_ftp=None if target_w is None or self._ftp is None else percent_of_ftp(target_w, self._ftp),
         )
 
     def _steps_at_intensity(self) -> tuple[StepView, ...]:

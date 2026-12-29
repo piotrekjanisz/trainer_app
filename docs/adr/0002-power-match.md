@@ -34,16 +34,15 @@ loops tend to fight each other, and the 1-2 s noise in power at the pedals would
   reconnects. Nothing is saved between rides, because the drift follows how long the trainer has been running.
 - **Power meter drops out**: the last corrected target is kept and the ratio is frozen until the power meter is back.
   The rider gets no sudden step in the middle of an interval.
-- **Limits**: drift of 10% or more is shown as a warning on the MATCH reading. Beyond ±15% the app stops trusting the
-  power meter: the ratio freezes at its last value inside the limit, MATCH shows an error, and matching picks up again
+- **Limits**: drift of 10% or more is shown as a warning on the Match reading. Beyond ±15% the app stops trusting the
+  power meter: the ratio freezes at its last value inside the limit, Match shows an error, and matching picks up again
   by itself once the window's ratio is back inside ±15%. Without a hard limit, a failing power meter sending 0 W or
   half power would drive the trainer toward its maximum.
 - **On by default** whenever a power meter is sending; `m` switches it off and on for the ride. Learning carries on
-  while it is off, so switching it back on applies an up-to-date ratio. The Target line shows `· matched` while it is
-  active. A MATCH metric next to TRAINER W shows the correction as a percentage (`+3.1%`), `…` while learning,
-  and is hidden when power match is off.
+  while it is off, so switching it back on applies an up-to-date ratio. Match, next to the
+  trainer's own power, shows the correction as a percentage (`+3.1%`), `Learning…` at first, and `Off` when it is off.
 - The logic is a pure module, `power_match.py` (samples and time in, trainer target out), kept apart from the
-  Bluetooth and the TUI so it can be tested on its own. The demo trainer's bias drifts over the first 15 minutes, so
+  Bluetooth and the screen so it can be tested on its own. The demo trainer's bias drifts over the first 15 minutes, so
   `--demo --power` shows matching at work.
 
 ## Consequences

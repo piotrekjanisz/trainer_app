@@ -107,24 +107,21 @@ def test_the_view_says_where_the_rider_is_in_the_workout() -> None:
     assert (view.name, view.duration_s, view.step_index) == ("Threshold", 2580, 3)
     assert (view.interval_left_s, view.ending_soon) == (133, False)  # 132.75 s, rounded up
     assert (view.over, view.intensity_percent) == (False, 100)
-    assert (ride.target_w(1127.25), view.target_percent_ftp) == (262, 105)
+    assert ride.target_w(1127.25) == 262
 
 
 def test_the_target_is_at_the_intensity_and_moves_along_a_ramp() -> None:
     ride = WorkoutRide(THRESHOLD, ftp=250)
     for _ in range(10):
         ride.nudge_intensity(up=True)
-    assert (ride.target_w(0), ride.view(0).target_percent_ftp) == (138, 55)
+    assert ride.target_w(0) == 138
     view = ride.view(300)
-    assert (ride.target_w(300), view.target_percent_ftp, view.intensity_percent) == (172, 69, 110)  # 156.5 W at 110%
+    assert (ride.target_w(300), view.intensity_percent) == (172, 110)  # 156.5 W at 110%
 
 
-def test_a_free_ride_step_has_no_target_and_without_an_ftp_there_is_no_percentage() -> None:
+def test_a_free_ride_step_has_no_target() -> None:
     ride = WorkoutRide(Workout("W", (Steady(10, Watts(200)), FreeRide(60))))
-    assert (ride.target_w(0), ride.view(0).target_percent_ftp) == (200, None)
-    ride = WorkoutRide(Workout("W", (Steady(10, Watts(200)), FreeRide(60))), ftp=250)
-    view = ride.view(20)
-    assert (ride.target_w(20), view.target_percent_ftp) == (None, None)
+    assert (ride.target_w(9), ride.target_w(20)) == (200, None)
 
 
 @pytest.mark.parametrize(
@@ -160,7 +157,7 @@ def test_after_the_workout_its_steps_stay_and_extensions_of_5_minutes_count_down
     view = ride.view(60)
     assert (view.over, view.step_index, view.interval_left_s, view.duration_s) == (True, None, 300, 60)
     assert view.steps == ride.view(0).steps
-    assert (ride.wanted(60), ride.target_w(60), view.target_percent_ftp) == (None, None, None)
+    assert (ride.wanted(60), ride.target_w(60)) == (None, None)
     assert [ride.view(at).interval_left_s for at in (60.5, 359.5, 360, 700)] == [300, 1, 300, 260]
 
 

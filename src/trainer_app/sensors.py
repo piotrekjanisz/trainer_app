@@ -1,4 +1,4 @@
-"""Using a sensor: its data as samples, and its battery for the Devices pane."""
+"""Using a sensor: its data as samples, and its battery for the screen."""
 
 import asyncio
 import time

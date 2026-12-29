@@ -38,6 +38,10 @@ None of these formats describes resistance.
 - **The rider stays in control without editing the workout**: left and right change the intensity (1% steps, 50-150%),
   up and down the resistance in resistance mode and free-ride steps, `r` and `e` switch between resistance and ERG
   while the workout keeps running. There is no key to skip a step: it is too easy to press by mistake mid-interval.
+- **After the workout come Extensions** (changed on 2026-12-29, with the graphical screen): 5-minute steps without a
+  target, one after another, ridden like a free-ride step at the rider's last resistance. Before, the trainer held the
+  workout's last target, which after a hard last step kept the rider at it. The rider is in manual control: a
+  resistance or watts of their own hold across Extensions, and the intensity no longer applies.
 - **Loaded with `--workout FILE`.** No library, no picker, no editor, no recording of the ride.
 
 ## Consequences

@@ -61,7 +61,7 @@ class TrainerSession:
 
 
 def describe_capabilities(trainer: Trainer) -> str:
-    """For the Devices pane: "ERG: 0-900 W, resistance: level 0-20"."""
+    """For the device's status: "ERG: 0-900 W, resistance: level 0-20"."""
     power, resistance = trainer.capabilities.power, trainer.capabilities.resistance
     erg = "no" if power is None else f"{power.minimum}-{power.maximum} W"
     res = "no" if resistance is None else f"level {resistance.minimum / 10:g}-{resistance.maximum / 10:g}"

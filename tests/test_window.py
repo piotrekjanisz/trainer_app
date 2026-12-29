@@ -1,6 +1,8 @@
 """Real key and mouse events in a hidden window, riding the fake devices."""
 
 import asyncio
+import os
+import signal
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -302,3 +304,12 @@ async def test_with_the_demos_devices_there_is_no_picker() -> None:
         _press("d", "f")
         await until(lambda: window.full_screen)
         assert window.dialog is None
+
+
+async def test_being_told_to_end_by_the_system_disconnects_without_asking() -> None:
+    trainer = Recorder()
+    async with _open(trainer) as window:
+        await until(lambda: window.ride.view().elapsed_s > 0)
+        os.kill(os.getpid(), signal.SIGTERM)
+        await until(lambda: not window.is_open)
+        assert trainer.closed == 1
