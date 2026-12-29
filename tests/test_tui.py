@@ -11,7 +11,7 @@ from textual.pilot import Pilot
 from textual.widgets import Digits, Label, OptionList, Sparkline
 from textual.widgets._footer import FooterKey
 
-from trainer_app import power_match, readings, remembered, rig, simulator, tui, workout_ride
+from trainer_app import power_history, power_match, readings, remembered, rig, simulator, tui, workout_ride
 from trainer_app.bluetooth import GattClient
 from trainer_app.modes import Erg, Resistance
 from trainer_app.readings import Source
@@ -250,7 +250,7 @@ async def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_a
 async def test_target_w_turns_green_in_target_and_has_no_colour_in_a_free_ride_step(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(workout_ride, "IN_TARGET_WINDOW_S", 0.3)
+    monkeypatch.setattr(power_history, "MEAN_WINDOW_S", 0.3)
     app, _ = _workout_app(monkeypatch, Workout("W", (Steady(3, Watts(200)), FreeRide(30))))
     async with app.run_test() as pilot:
         assert not app.query_one("#workout-target").has_class("in-target")  # the trainer starts at 120 W
@@ -305,7 +305,7 @@ async def test_the_workouts_clocks_give_way_to_workout_done_as_soon_as_it_ends(m
             shown.add(_digits(app, "interval-left"))
             await pilot.pause(0.01)
         assert time.monotonic() - started < 1.25  # the next tick comes 1.4 s after the clock started
-        assert _text(app, "#target") == "Workout done"
+        assert _text(app, "#target").startswith("Workout done · ")
         assert shown == {"0:01"}
         await pilot.press("q")
 

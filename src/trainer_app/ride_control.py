@@ -9,13 +9,16 @@ from dataclasses import dataclass
 from typing import Literal
 
 from trainer_app.modes import Erg, Free, Mode, Resistance, nudged_erg, nudged_resistance
+from trainer_app.power_history import PowerHistory
 from trainer_app.power_match import Correction, Learning, PowerMatch
 from trainer_app.readings import Readings, Sample, Source
+from trainer_app.ride_clock import RideClock
 from trainer_app.trainer import Capabilities, Rejected
 from trainer_app.workout import Workout
 from trainer_app.workout_ride import WorkoutRide, WorkoutView
 
 POWER_GRAPH_POINTS = 240
+IN_TARGET_MARGIN = 0.05
 NO_ERG_WORKOUT = "This trainer does not accept power targets (no ERG over FTMS): set the resistance with r, up and down"
 
 
@@ -47,8 +50,14 @@ class View:
     show_trainer_power: bool  # while the power meter is sending
     power_graph: tuple[float, ...]  # the power shown, oldest first
     match: Learning | Correction | None  # the MATCH metric; None hides it
-    workout: WorkoutView | None  # None while no workout is running
-    workout_done: bool  # a workout has ended, and the rider has not picked a target since
+    elapsed_s: float  # the ride's clock: the time ridden
+    stopped: bool  # the clock, which it also is before the first pedal stroke
+    pedalling_starts_it: bool  # a stopped clock goes on by pedalling, rather than only with space
+    target_w: int | None  # what the power is judged by: the workout's target, in resistance mode too, or the rider's
+    mean_power_w: float | None  # of the power shown, over the last 3 s
+    in_target: bool  # that mean is within 5% of the target
+    power_history: tuple[float | None, ...]  # that mean at each second of the clock; None where no power came in
+    workout: WorkoutView | None  # also once it is over; None without one
     power_adjustable: bool  # whether nudge_power has anything to change right now
     resistance_adjustable: bool  # and nudge_resistance
 
@@ -56,10 +65,11 @@ class View:
 class RideControl:
     def __init__(self, at: float, workout: Workout | None = None, ftp: int | None = None) -> None:
         """`workout` is in watts; with the rider's FTP, its view also has targets as % FTP, and power zones."""
-        self._ride = None if workout is None else WorkoutRide(workout, ftp)  # None again once it is over
-        self._wanted: Mode = Free() if self._ride is None else self._ride.wanted(at) or Free()
+        self._clock = RideClock()
+        self._workout = None if workout is None else WorkoutRide(workout, ftp)
+        self._workout_over = False  # Extensions are ridden, with the rider in manual control
+        self._wanted: Mode = Free() if self._workout is None else self._workout.wanted(0) or Free()
         self._ride_wanted = self._wanted  # what the workout last asked for; a clamped target is not asked for again
-        self._workout_done = False  # until the rider picks a target of their own
         self._confirmed: Mode = Free()  # the wanted mode, once the trainer took it on
         self._sent: Mode = Free()  # what the trainer was last sent
         self._connected = False
@@ -68,25 +78,27 @@ class RideControl:
         self._writes = 0
         self._in_flight: tuple[Write, Mode] | None = None  # and the wanted mode it was sent for
         self._readings = Readings()
+        self._power_history = PowerHistory()
         self._power_match = PowerMatch()
         self._power_graph = deque([0.0] * POWER_GRAPH_POINTS, maxlen=POWER_GRAPH_POINTS)
 
     def record(self, source: Source, sample: Sample, at: float) -> None:
         """A sample from a trainer or sensor."""
         self._readings.record(source, sample, at)
-        power_source = Source.POWER_METER if self._meter_sending(at) else Source.TRAINER
+        if sample.power_w is not None:
+            self._power_history.record(source, sample.power_w, at)
         shown_w = self._readings.shown(at).power_w
-        if source is power_source and shown_w is not None:  # one point per sample of the power shown
+        if source is self._power_source(at) and shown_w is not None:  # one point per sample of the power shown
             self._power_graph.append(shown_w)
 
     def tick(self, at: float) -> None:
-        """About once a second: power match learns, and a workout moves on."""
+        """About once a second: power match learns, the clock and the power history go on, and so does a workout."""
         trainer, meter = self._readings.latest(Source.TRAINER, at), self._readings.latest(Source.POWER_METER, at)
         self._power_match.record(at, self._confirmed, trainer, meter)
-        if self._ride is not None:
-            self._ride.record(at, self._readings.shown(at))
-        if (ride := self._riding(at)) is not None:
-            self._follow(ride, at)
+        self._clock.record(at, self._readings.shown(at).cadence_rpm)
+        if not self._clock.stopped(at):
+            self._power_history.reach(self._clock.elapsed_s(at), self._mean_power_w(at))
+        self._catch_up(at)
 
     def toggle_power_match(self) -> None:
         self._power_match.toggle()
@@ -98,16 +110,16 @@ class RideControl:
 
     def target(self, mode: Erg | Resistance, at: float) -> None:
         """A target the rider typed; resistance during a workout keeps the workout running, as guidance."""
-        ride = self._riding(at)
+        ride = self._catch_up(at)
         if ride is not None and isinstance(mode, Resistance):
             ride.ride_resistance(mode.percent)
             self._follow(ride, at, rider=True)
         else:
-            self._want(mode)
+            self._wanted = mode
 
     def erg(self, at: float) -> bool | Notice:
         """`e`: True when the rider is to be asked for watts; during a workout, follows it in ERG again."""
-        ride = self._riding(at)
+        ride = self._catch_up(at)
         if ride is None:
             return True
         if not self._takes_power_targets:
@@ -118,26 +130,27 @@ class RideControl:
 
     def nudge_power(self, up: bool, at: float) -> None:
         """Left and right: the watts in ERG, or during a workout the intensity, in resistance mode too."""
-        ride = self._riding(at)
+        ride = self._catch_up(at)
         if ride is not None:
             ride.nudge_intensity(up)
             self._follow(ride, at)
         elif isinstance(self._wanted, Erg):
-            self._want(nudged_erg(self._wanted, up))
+            self._wanted = nudged_erg(self._wanted, up)
 
     def nudge_resistance(self, up: bool, at: float) -> None:
         """Up and down: the resistance, in resistance mode or a free-ride step."""
-        ride = self._riding(at)
-        if ride is not None and self._resistance_adjustable(at):
+        ride = self._catch_up(at)
+        if not isinstance(self._wanted, Resistance):
+            return
+        if ride is None:
+            self._wanted = nudged_resistance(self._wanted, up, self._resistance_step_percent)
+        else:
             ride.nudge_resistance(up, self._resistance_step_percent)
             self._follow(ride, at, rider=True)
-        elif ride is None and isinstance(self._wanted, Resistance):
-            self._want(nudged_resistance(self._wanted, up, self._resistance_step_percent))
 
     def toggle_pause(self, at: float) -> None:
-        """Space: pauses the workout clock, or resumes it; nothing without a workout."""
-        if self._ride is not None:
-            self._ride.toggle_pause(at)
+        """Space: pauses the clock, or resumes it."""
+        self._clock.toggle(at)
 
     def trainer_connected(self, capabilities: Capabilities, at: float) -> Notice | None:
         """A trainer without ERG rides an ERG workout in resistance mode, at the rider's resistance."""
@@ -145,7 +158,7 @@ class RideControl:
         resistance = capabilities.resistance
         self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
         self._takes_power_targets = capabilities.power is not None
-        ride = self._riding(at)
+        ride = self._catch_up(at)
         if ride is None or not ride.follows_erg or self._takes_power_targets:
             return None
         ride.ride_resistance(self._wanted.percent if isinstance(self._wanted, Resistance) else 0.0)
@@ -166,6 +179,7 @@ class RideControl:
         """
         if not self._connected or self._in_flight is not None:
             return None
+        self._catch_up(at)
         target = self._trainer_target(at)
         if (self._wanted, target) == (self._confirmed, self._sent):
             return None
@@ -194,8 +208,10 @@ class RideControl:
         return notice
 
     def view(self, at: float) -> View:
-        """A workout is over here as soon as its clock runs out, without waiting for the next tick."""
-        workout = None if self._ride is None else self._ride.view(at)
+        """As of `at`: a step or a workout is over as soon as its time is, without waiting for the next tick."""
+        ride = self._catch_up(at)
+        elapsed_s = self._clock.elapsed_s(at)
+        mean_w, target_w = self._mean_power_w(at), self._target_w(ride, elapsed_s)
         return View(
             wanted=self._wanted,
             pending=self._wanted != self._confirmed,
@@ -205,30 +221,42 @@ class RideControl:
             show_trainer_power=self._meter_sending(at),
             power_graph=tuple(self._power_graph),
             match=self._power_match.reading(),
-            workout=workout,
-            workout_done=self._workout_done or (self._ride is not None and workout is None),
-            power_adjustable=workout is not None or isinstance(self._wanted, Erg),
-            resistance_adjustable=self._resistance_adjustable(at),
+            elapsed_s=elapsed_s,
+            stopped=self._clock.stopped(at),
+            pedalling_starts_it=self._clock.pedalling_starts_it(at),
+            target_w=target_w,
+            mean_power_w=mean_w,
+            in_target=mean_w is not None
+            and target_w is not None
+            and abs(mean_w - target_w) <= target_w * IN_TARGET_MARGIN,
+            power_history=self._power_history.points,
+            workout=None if self._workout is None else self._workout.view(elapsed_s),
+            power_adjustable=ride is not None or isinstance(self._wanted, Erg),
+            resistance_adjustable=isinstance(self._wanted, Resistance),
         )
 
-    def _resistance_adjustable(self, at: float) -> bool:
-        """In resistance mode or a free-ride step; a workout just over leaves its last target."""
-        wanted = None if self._ride is None else self._ride.wanted(at)
-        return isinstance(self._wanted if wanted is None else wanted, Resistance)
+    def _target_w(self, ride: WorkoutRide | None, elapsed_s: float) -> int | None:
+        if ride is not None:
+            return ride.target_w(elapsed_s)
+        return self._wanted.watts if isinstance(self._wanted, Erg) else None
 
-    def _want(self, mode: Mode) -> None:
-        self._wanted = mode
-        self._workout_done = False
+    def _catch_up(self, at: float) -> WorkoutRide | None:
+        """Moves on to where the clock is in the workout; the workout, while it is still running.
 
-    def _riding(self, at: float) -> WorkoutRide | None:
-        """The workout, if one is running. Once it is over its last target stays, and the rider is in manual control."""
-        if self._ride is not None and self._ride.done(at):
-            self._ride, self._workout_done = None, True
-        return self._ride
+        Once it is over, Extensions start at the rider's last resistance, and the rider is in manual control.
+        """
+        if self._workout is None or self._workout_over:
+            return None
+        if self._workout.wanted(self._clock.elapsed_s(at)) is None:
+            self._workout_over = True
+            self._wanted = Resistance(self._workout.resistance_percent)
+            return None
+        self._follow(self._workout, at)
+        return self._workout
 
     def _follow(self, ride: WorkoutRide, at: float, rider: bool = False) -> None:
         """Wants what the workout asks for now: whenever it asks for something new, and after any of the rider's keys."""
-        wanted = ride.wanted(at)
+        wanted = ride.wanted(self._clock.elapsed_s(at))
         if wanted is not None and (rider or wanted != self._ride_wanted):
             self._wanted = self._ride_wanted = wanted
 
@@ -244,3 +272,10 @@ class RideControl:
 
     def _meter_sending(self, at: float) -> bool:
         return self._readings.latest(Source.POWER_METER, at).power_w is not None
+
+    def _power_source(self, at: float) -> Source:
+        """Whose power is shown."""
+        return Source.POWER_METER if self._meter_sending(at) else Source.TRAINER
+
+    def _mean_power_w(self, at: float) -> float | None:
+        return self._power_history.mean_w(self._power_source(at), at)

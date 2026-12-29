@@ -18,16 +18,14 @@ def _target(control: RideControl, at: float) -> str:
 
 
 def _states(control: RideControl, at: float) -> str:
-    workout = control.view(at).workout
-    assert workout is not None
-    return states_line(workout)
+    return states_line(control.view(at))
 
 
 def _clocks(control: RideControl, at: float) -> tuple[str, str, str]:
     """Interval left, elapsed and the workout's duration."""
     workout = control.view(at).workout
     assert workout is not None
-    return clock(workout.interval_left_s), clock(workout.elapsed_s), clock(workout.duration_s)
+    return clock(workout.interval_left_s), clock(control.view(at).elapsed_s), clock(workout.duration_s)
 
 
 def _connected(workout: Workout | None = None, ftp: int | None = None) -> RideControl:
@@ -166,16 +164,9 @@ def test_the_clocks_show_hours_from_an_hour() -> None:
     assert _clocks(control, 0) == ("1:02:05", "0:00", "1:02:05")
 
 
-def test_a_workout_is_done_until_the_rider_picks_a_target() -> None:
+def test_after_a_workout_the_target_is_the_riders_own() -> None:
     control = _connected(Workout("W", (Steady(60, Watts(200)),)))
     _ride(control, 0, 60)
-    assert _target(control, 60) == "Workout done"
-    control.nudge_power(up=True, at=60)
-    assert _target(control, 60) == "Target: ERG 205 W ..."
-
-
-def test_workout_done_says_nothing_of_power_match_or_a_target_not_taken_on() -> None:
-    control = _connected(Workout("W", (Steady(80, Watts(200)),)))
-    _ride(control, 0, 80, meter=True)
-    control.trainer_lost()
-    assert _target(control, 80) == "Workout done"
+    assert _target(control, 60) == "Workout done · Target: resistance 0%"
+    control.target(Erg(180), at=60)
+    assert _target(control, 60) == "Workout done · Target: ERG 180 W ..."

@@ -93,7 +93,7 @@ class Ride:
         return answer is True
 
     def toggle_pause(self) -> None:
-        """Space: pauses the workout clock, or resumes it; nothing without a workout."""
+        """Space: pauses the clock, or resumes it."""
         self._control.toggle_pause(self._now())
         self._changed()
 

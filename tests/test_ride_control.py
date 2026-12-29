@@ -297,40 +297,6 @@ def test_another_power_meter_or_trainer_starts_power_match_afresh_keeping_it_on_
 NO_ERG = Capabilities(resistance=ftms.ResistanceRange(0, 200, 1), power=None)
 
 
-def test_a_workout_steps_the_trainer_through_its_targets_then_hands_back_control() -> None:
-    control = _connected(workout=Workout("W", (Steady(1, Watts(150)), Steady(1, Watts(250)))))
-    bike = Bike(control)
-    bike.ride(0, 1)
-    assert control.view(1).wanted == Erg(250)
-    bike.ride(2, 3)
-    assert bike.written == [Erg(150), Erg(250)]
-    view = control.view(3)
-    assert (view.workout_done, view.workout, view.wanted) == (True, None, Erg(250))
-    control.target(Erg(180), at=3)
-    assert _wanted(control, 3) == (Erg(180), PENDING)
-    assert control.view(3).workout_done is False
-
-
-def test_without_a_workout_there_is_no_workout_to_show_and_e_asks_for_watts() -> None:
-    control = _connected()
-    assert (control.view(0).workout, control.view(0).workout_done) == (None, False)
-    assert control.erg(at=0) is True
-
-
-def test_space_pauses_the_workout_clock_and_the_trainer_keeps_its_target() -> None:
-    control = _connected(workout=Workout("W", (Steady(30, Watts(200)), Steady(30, Watts(300)))))
-    bike = Bike(control)
-    bike.ride(0, 5)
-    control.toggle_pause(at=5)
-    bike.ride(6, 40)
-    workout = _workout(control, 40)
-    assert (workout.elapsed_s, workout.paused, bike.written) == (5, True, [Erg(200)])
-    control.toggle_pause(at=40)
-    bike.ride(41, 42)
-    workout = _workout(control, 42)
-    assert (workout.elapsed_s, workout.paused) == (7, False)
-
-
 def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_again() -> None:
     control = _connected(workout=Workout("W", (Steady(60, Watts(200)),)))
     bike = Bike(control)
@@ -339,7 +305,7 @@ def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_again()
     control.nudge_resistance(up=True, at=1)
     bike.ride(2, 2)
     view = control.view(2)
-    assert (view.wanted, _workout(control, 2).target_w) == (Resistance(41), 200)
+    assert (view.wanted, control.view(2).target_w) == (Resistance(41), 200)
     assert bike.written == [Erg(200), Resistance(41)]
     assert control.erg(at=2) is False  # no watts to ask for
     control.nudge_power(up=True, at=2)
@@ -377,7 +343,7 @@ def test_in_resistance_mode_a_workout_has_both_its_intensity_and_the_resistance_
     bike.ride(3, 3)
     assert bike.written == [Resistance(40), Resistance(41)]  # still in resistance mode
     assert _wanted(control, 3) == (Resistance(41), TAKEN_ON)
-    assert (_workout(control, 3).target_w, _workout(control, 3).intensity_percent) == (198, 99)
+    assert (control.view(3).target_w, _workout(control, 3).intensity_percent) == (198, 99)
 
 
 def test_changing_the_intensity_in_resistance_mode_sends_the_trainer_nothing_even_after_it_clamped_the_resistance() -> (
@@ -389,7 +355,7 @@ def test_changing_the_intensity_in_resistance_mode_sends_the_trainer_nothing_eve
     bike.ride(0, 1)
     control.nudge_power(up=True, at=1)
     assert control.next_write(1) is None
-    assert (control.view(1).wanted, _workout(control, 1).target_w) == (Resistance(100), 202)
+    assert (control.view(1).wanted, control.view(1).target_w) == (Resistance(100), 202)
 
 
 def test_in_a_free_ride_step_the_intensity_is_for_the_steps_to_come_and_the_resistance_changes_now() -> None:
@@ -416,34 +382,6 @@ def test_a_free_ride_step_starts_at_the_resistance_the_rider_last_changed_to() -
     assert bike.written == [Resistance(1), Erg(200), Resistance(1)]
 
 
-def test_once_the_workout_is_over_the_last_target_is_what_can_be_changed() -> None:
-    control = _connected(workout=Workout("W", (Steady(2, Watts(200)),)))
-    bike = Bike(control)
-    bike.ride(0, 1)
-    assert _adjustable(control, 2.5) == (True, False)  # over, but not ticked yet
-    bike.ride(2, 3)
-    assert _adjustable(control, 3) == (True, False)
-    control.nudge_resistance(up=True, at=3)
-    assert (control.view(3).wanted, control.view(3).workout_done) == (Erg(200), True)
-    control.nudge_power(up=True, at=3)
-    assert _settle(control, 3) == [Erg(205)]
-    assert (control.view(3).wanted, control.view(3).workout_done) == (Erg(205), False)
-
-
-def test_target_w_and_in_target_follow_the_step_and_a_free_ride_step_has_neither() -> None:
-    control = _connected(workout=Workout("W", (Steady(10, Watts(200)), FreeRide(30))))
-    bike = Bike(control)
-    bike.ride(0, 0)  # the trainer has yet to get to 200 W
-    workout = _workout(control, 0)
-    assert (workout.target_w, workout.in_target) == (200, False)
-    bike.ride(1, 4)
-    workout = _workout(control, 4)
-    assert (workout.target_w, workout.in_target) == (200, True)
-    bike.ride(5, 12)
-    workout = _workout(control, 12)
-    assert (workout.target_w, workout.in_target) == (None, False)
-
-
 def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying_why() -> None:
     control = RideControl(at=0, workout=Workout("W", (Steady(60, Watts(200)),)))
     assert control.trainer_connected(NO_ERG, at=0) == Notice(NO_ERG_WORKOUT, "warning")
@@ -456,7 +394,7 @@ def test_a_trainer_without_erg_rides_the_workout_in_resistance_mode_saying_why()
     control.nudge_power(up=True, at=1)
     bike.ride(2, 2)
     assert bike.written == [Resistance(0), Resistance(1)]
-    assert (control.view(2).wanted, _workout(control, 2).target_w) == (Resistance(1), 202)
+    assert (control.view(2).wanted, control.view(2).target_w) == (Resistance(1), 202)
 
 
 def test_a_trainer_without_erg_rides_a_workout_that_starts_with_a_free_ride_step_in_resistance_mode() -> None:
@@ -464,7 +402,7 @@ def test_a_trainer_without_erg_rides_a_workout_that_starts_with_a_free_ride_step
     assert control.trainer_connected(NO_ERG, at=0) == Notice(NO_ERG_WORKOUT, "warning")
     bike = Bike(control, capabilities=NO_ERG)
     bike.ride(0, 3)
-    assert _workout(control, 3).target_w == 200
+    assert control.view(3).target_w == 200
     assert all(isinstance(target, Resistance) for target in bike.written)
 
 
@@ -473,44 +411,6 @@ def test_during_a_workout_a_target_the_trainer_has_yet_to_take_on_is_pending_too
     assert _wanted(control, 0) == (Erg(200), PENDING)
     _settle(control, 0)
     assert _wanted(control, 0) == (Erg(200), TAKEN_ON)
-
-
-def _just_over() -> RideControl:
-    """A 10 s workout whose clock has run out at 10 s, before the next tick."""
-    control = _connected(workout=Workout("W", (Steady(10, Watts(200)),)))
-    Bike(control).ride(0, 9)
-    return control
-
-
-def test_a_workout_is_done_as_soon_as_its_clock_runs_out_without_waiting_for_a_tick() -> None:
-    control = _just_over()
-    assert (_workout(control, 9.9).interval_left_s, control.view(9.9).workout_done) == (1, False)
-    view = control.view(10)
-    assert (view.workout, view.workout_done, view.wanted) == (None, True, Erg(200))
-
-
-def test_a_target_typed_right_after_the_workout_ends_stays_the_riders_after_the_next_tick() -> None:
-    control = _just_over()
-    control.target(Resistance(40), at=10.5)
-    assert (control.view(10.5).wanted, control.view(10.5).workout_done) == (Resistance(40), False)
-    control.tick(11)
-    assert (control.view(11).wanted, control.view(11).workout_done) == (Resistance(40), False)
-
-
-def test_keys_right_after_the_workout_ends_work_as_without_a_workout() -> None:
-    control = _just_over()
-    assert control.erg(at=10.5) is True
-    control.nudge_power(up=True, at=10.5)
-    assert (control.view(10.5).wanted, control.view(10.5).workout_done) == (Erg(205), False)
-
-
-def test_right_after_a_workout_ridden_in_resistance_mode_ends_only_the_resistance_can_be_changed() -> None:
-    control = _just_over()
-    control.target(Resistance(40), at=9.5)  # half a second before the end
-    assert _adjustable(control, 9.9) == (True, True)
-    assert _adjustable(control, 10) == (False, True)
-    control.nudge_resistance(up=True, at=10)
-    assert (control.view(10).wanted, control.view(10).workout_done) == (Resistance(41), False)
 
 
 def test_a_target_is_not_matched_while_the_trainer_is_away() -> None:
@@ -524,3 +424,184 @@ def test_a_target_is_not_matched_while_the_trainer_is_away() -> None:
     assert (view.wanted, view.pending, view.matched) == (Erg(200), True, False)
     control.trainer_connected(TRAINER, at=81)
     assert control.view(81).matched is True
+
+
+def test_space_pauses_the_clock_and_the_trainer_keeps_its_target() -> None:
+    control = _connected(workout=Workout("W", (Steady(30, Watts(200)), Steady(30, Watts(300)))))
+    bike = Bike(control)
+    bike.ride(0, 5)
+    control.toggle_pause(at=5)
+    bike.ride(6, 40)
+    view = control.view(40)
+    assert (view.elapsed_s, view.stopped, view.pedalling_starts_it) == (5, True, False)
+    assert bike.written == [Erg(200)]
+    control.toggle_pause(at=40)
+    bike.ride(41, 42)
+    assert (control.view(42).elapsed_s, control.view(42).stopped) == (7, False)
+
+
+def test_without_a_workout_the_same_clock_runs_and_e_asks_for_watts() -> None:
+    control = _connected()
+    view = control.view(0)
+    assert (view.workout, view.elapsed_s, view.stopped, view.pedalling_starts_it) == (None, 0, True, True)
+    assert control.erg(at=0) is True
+    bike = Bike(control)
+    bike.ride(0, 10)
+    control.toggle_pause(at=10)
+    bike.ride(11, 20)
+    view = control.view(20)
+    assert (view.elapsed_s, view.stopped, view.pedalling_starts_it) == (10, True, False)
+    assert bike.written == []  # no target until the rider picks one
+
+
+def _pedal(control: RideControl, from_s: int, to_s: int, power_w: float | None = 200, cadence_rpm: float = 90) -> None:
+    """One sample from the trainer and one tick a second."""
+    for at in range(from_s, to_s + 1):
+        control.record(Source.TRAINER, Sample(power_w=power_w, cadence_rpm=cadence_rpm), at)
+        control.tick(at)
+
+
+def test_the_power_history_has_the_3_s_mean_for_each_second_of_the_clock() -> None:
+    control = _connected()
+    for at, watts in enumerate((100, 200, 300, 400)):
+        _pedal(control, at, at, watts)
+    assert control.view(3).power_history == (100, 150, 200, 300)
+    assert control.view(3).mean_power_w == 300
+
+
+def test_the_power_history_does_not_grow_while_the_clock_is_stopped() -> None:
+    control = _connected()
+    _pedal(control, 0, 5, 200, cadence_rpm=0)
+    assert control.view(5).power_history == ()
+    _pedal(control, 6, 10, 200)
+    control.toggle_pause(at=10)
+    _pedal(control, 11, 20, 300)
+    assert control.view(20).power_history == (200,) * 5
+    control.toggle_pause(at=20)
+    _pedal(control, 21, 22, 300)
+    assert control.view(22).power_history == (200,) * 5 + (300,) * 2
+
+
+def test_the_power_history_has_a_gap_where_no_power_came_in() -> None:
+    control = _connected()
+    _pedal(control, 0, 2, 200)
+    _pedal(control, 3, 6, None)
+    _pedal(control, 7, 7, 100)
+    assert control.view(7).power_history == (200, 200, 200, 200, 200, None, None, 100)
+
+
+def test_the_power_history_has_no_hole_when_a_tick_comes_late() -> None:
+    control = _connected()
+    _pedal(control, 0, 1, 200)
+    control.record(Source.TRAINER, Sample(power_w=200, cadence_rpm=90), 3.1)
+    control.tick(3.1)
+    assert control.view(3.1).power_history == (200,) * 4
+
+
+def test_the_mean_is_of_the_power_shown_the_power_meters_while_it_is_sending() -> None:
+    control = _connected()
+    for at in range(3):
+        control.record(Source.TRAINER, Sample(power_w=200), at)
+        control.record(Source.POWER_METER, Sample(power_w=180), at)
+    assert control.view(2).mean_power_w == 180
+    for at in range(3, 7):
+        control.record(Source.TRAINER, Sample(power_w=200), at)
+    assert control.view(6).mean_power_w == 200  # the power meter has gone quiet
+    assert control.view(20).mean_power_w is None
+
+
+def test_in_target_while_the_3_s_mean_is_within_5_percent_of_any_erg_target() -> None:
+    control = _connected()
+    _pedal(control, 0, 2, 238)
+    assert (control.view(2).target_w, control.view(2).in_target) == (None, False)
+    control.target(Erg(250), at=2)
+    assert (control.view(2).target_w, control.view(2).in_target) == (250, True)  # 4.8% under
+    _pedal(control, 3, 3, 180)  # (238 + 238 + 180) / 3 = 219
+    assert control.view(3).in_target is False
+    _pedal(control, 4, 6, 262)
+    assert control.view(6).in_target is True
+    control.target(Resistance(40), at=6)
+    assert (control.view(6).target_w, control.view(6).in_target) == (None, False)
+
+
+def test_a_workouts_target_is_what_the_power_is_judged_by_in_resistance_mode_too() -> None:
+    control = _connected(workout=Workout("W", (Steady(10, Watts(200)), FreeRide(30))))
+    control.target(Resistance(40), at=0)
+    _pedal(control, 0, 5, 200)
+    assert (control.view(5).target_w, control.view(5).in_target) == (200, True)
+    _pedal(control, 6, 12, 200)
+    assert (control.view(12).target_w, control.view(12).in_target) == (None, False)
+
+
+def test_after_a_workout_extensions_are_ridden_at_the_riders_last_resistance() -> None:
+    control = _connected(workout=Workout("W", (FreeRide(2), Steady(2, Watts(150)), Steady(2, Watts(250)))))
+    bike = Bike(control)
+    for _ in range(3):
+        control.nudge_resistance(up=True, at=0)
+    bike.ride(0, 700)
+    assert bike.written == [Resistance(3), Erg(150), Erg(250), Resistance(3)]
+    workout, view = _workout(control, 700), control.view(700)
+    assert (workout.over, len(workout.steps), view.elapsed_s) == (True, 3, 700)
+    assert (view.wanted, view.target_w) == (Resistance(3), None)
+    assert len(view.power_history) == 701
+
+
+def test_an_extension_is_ridden_at_no_resistance_when_the_rider_set_none() -> None:
+    control = _connected(workout=Workout("W", (Steady(2, Watts(200)),)))
+    bike = Bike(control)
+    bike.ride(0, 5)
+    assert bike.written == [Erg(200), Resistance(0)]
+
+
+def test_in_an_extension_the_rider_is_in_manual_control() -> None:
+    control = _connected(workout=Workout("W", (Steady(2, Watts(200)),)))
+    bike = Bike(control)
+    bike.ride(0, 3)
+    assert _adjustable(control, 3) == (False, True)
+    control.nudge_power(up=True, at=3)
+    control.nudge_resistance(up=True, at=3)
+    bike.ride(4, 4)
+    assert (bike.written[-1], _workout(control, 4).intensity_percent) == (Resistance(1), 100)
+    assert control.erg(at=4) is True  # asks for watts
+    control.target(Erg(180), at=4)
+    assert (_adjustable(control, 4), control.view(4).target_w) == ((True, False), 180)
+    control.nudge_power(up=True, at=4)
+    bike.ride(5, 700)  # into the third Extension
+    assert (bike.written[-1], control.view(700).target_w) == (Erg(185), 185)
+
+
+def _just_over() -> RideControl:
+    """A 10 s workout whose clock has run out at 10 s, before the next tick."""
+    control = _connected(workout=Workout("W", (Steady(10, Watts(200)),)))
+    Bike(control).ride(0, 9)
+    return control
+
+
+def test_a_workout_is_over_as_soon_as_its_clock_runs_out_without_waiting_for_a_tick() -> None:
+    control = _just_over()
+    assert (_workout(control, 9.9).interval_left_s, _workout(control, 9.9).over) == (1, False)
+    assert (_workout(control, 10).over, control.view(10).wanted) == (True, Resistance(0))
+    assert _adjustable(control, 10) == (False, True)
+
+
+def test_a_target_typed_right_after_the_workout_ends_stays_the_riders_after_the_next_tick() -> None:
+    control = _just_over()
+    control.target(Erg(150), at=10.5)
+    control.tick(11)
+    assert (control.view(11).wanted, _workout(control, 11).over) == (Erg(150), True)
+
+
+def test_keys_right_after_the_workout_ends_work_as_without_a_workout() -> None:
+    control = _just_over()
+    assert control.erg(at=10.5) is True
+    control.nudge_resistance(up=True, at=10.5)
+    assert control.view(10.5).wanted == Resistance(1)
+
+
+def test_a_resistance_ridden_during_the_workout_carries_on_into_the_extension() -> None:
+    control = _just_over()
+    control.target(Resistance(40), at=9.5)  # half a second before the end
+    assert _adjustable(control, 9.9) == (True, True)
+    assert _adjustable(control, 10) == (False, True)
+    control.nudge_resistance(up=True, at=10)
+    assert control.view(10).wanted == Resistance(41)
