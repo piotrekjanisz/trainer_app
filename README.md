@@ -162,9 +162,10 @@ describes each device once (its name, Bluetooth service, demo stand-in and, for 
 devices (tested), `picker.py` works out the device picker's rows from a scan (pure, tested), `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
 trainer's and the power meter's power (pure, tested), `workout.py` is the workout model and where the rider is in it at
 any time, `intervals_text.py` reads intervals.icu's workout text into it, `workout_ride.py` rides one: the workout clock,
-intensity and what the trainer should be doing (all three pure, tested), `ride_control.py` brings these together into
-what the trainer is sent and what the screen shows, from the rider's keys, samples and time (pure, tested), `tui.py` is
-the [Textual](https://textual.textualize.io/) app, which shows `ride_control.py`'s view and carries its writes to the trainer,
+intensity and what the trainer should be doing (all three pure, tested), `power_zone.py` puts watts in a power zone
+(pure, tested), `ride_control.py` brings these together into what the trainer is sent and the facts a front end shows,
+from the rider's keys, samples and time (pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,
+which puts `ride_control.py`'s view in words and on screen,
 and `simulator.py` holds the pretend devices behind `--demo`.
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".

@@ -18,12 +18,13 @@ from textual.worker import Worker, WorkerCancelled
 
 from trainer_app.devices import DEVICES, SENSORS
 from trainer_app.link import Connected, Looking, Retrying, Status
-from trainer_app.modes import Erg, Resistance
+from trainer_app.modes import Erg, Resistance, describe
 from trainer_app.picker import Advertisement, Row, section
 from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.readings import Source
 from trainer_app.ride import Ride
-from trainer_app.ride_control import Notice, View, WorkoutView
+from trainer_app.ride_control import Notice, View
+from trainer_app.workout_ride import StepView, WorkoutView
 
 CLOCK_PERIOD_S = 0.05  # the workout clocks show each new second this soon; once a second they would skip some
 
@@ -34,6 +35,53 @@ RESISTANCE_KEYS = Binding.Group("Resistance ±", compact=True)
 
 # Passes on each advertisement seen, while it is entered.
 Scan = Callable[[Callable[[Advertisement], None]], AbstractAsyncContextManager[None]]
+
+
+def target_line(view: View) -> str:
+    """`Target: ERG 200 W · matched ...`, the workout line, or `Workout done`."""
+    matched = " · matched" if view.matched else ""
+    if view.workout is not None:
+        resistance = f" · {describe(view.wanted)}" if isinstance(view.wanted, Resistance) else ""
+        return f"{_workout_line(view.workout)}{matched}{resistance}"
+    if view.workout_done:
+        return "Workout done"
+    return f"Target: {describe(view.wanted)}{matched}{' ...' if view.pending else ''}"
+
+
+def _workout_line(workout: WorkoutView) -> str:
+    """Where the rider is in the workout, for example `Main set 2/4 · 250 W (105%) · next 3:00 at 130 W`."""
+    step = workout.steps[workout.step_index]
+    repeat = "" if step.repeat is None else "{}/{}".format(*step.repeat)
+    where = " ".join(part for part in (step.label, repeat) if part)
+    if workout.target_w is None:
+        target = "free ride"
+    else:
+        percent = "" if workout.target_percent_ftp is None else f" ({workout.target_percent_ftp}%)"
+        target = f"{workout.target_w} W{percent}{f' ramping to {step.to_w} W' if step.ramp else ''}"
+    following = ""
+    if workout.step_index + 1 < len(workout.steps):
+        next_step = workout.steps[workout.step_index + 1]
+        following = f"next {clock(next_step.duration_s)} {_describe_step(next_step)}"
+    return " · ".join(part for part in (where, target, following) if part)
+
+
+def _describe_step(step: StepView) -> str:
+    if step.from_w is None:
+        return "free ride"
+    return f"ramp {step.from_w}-{step.to_w} W" if step.ramp else f"at {step.from_w} W"
+
+
+def states_line(workout: WorkoutView) -> str:
+    """What sets the ride apart from just following the workout, for example `paused · intensity 99%`."""
+    intensity = "" if workout.intensity_percent == 100 else f"intensity {workout.intensity_percent}%"
+    return " · ".join(part for part in ("paused" if workout.paused else "", intensity) if part)
+
+
+def clock(seconds: float) -> str:
+    """`m:ss`, or `h:mm:ss` from an hour; rounded down to the second."""
+    minutes, whole_seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{whole_seconds:02}" if hours else f"{minutes}:{whole_seconds:02}"
 
 
 class DevicePane(Vertical):
@@ -380,14 +428,14 @@ class RideApp(App[None]):
             self._shown_graph = view.power_graph
             screen.query_one(Sparkline).data = list(view.power_graph)
         self._show_match(view.match)
-        self._show_text("#target", view.target_line)
+        self._show_text("#target", target_line(view))
         clocks = screen.query_one("#workout-clocks")
         state = screen.query_one("#workout-state", Label)
         target = screen.query_one("#workout-target", Metric)
         clocks.display = state.display = target.display = view.workout is not None
         if view.workout is not None:
             self._show_workout(view.workout)
-            self._show_text("#workout-state", view.workout.states_line)
+            self._show_text("#workout-state", states_line(view.workout))
             target.show(view.workout.target_w)
             target.set_class(view.workout.in_target, "in-target")
         keys = _Keys.of(view)
@@ -414,13 +462,15 @@ class RideApp(App[None]):
     def _show_clocks(self) -> None:
         if self._keys.pause and self.is_running:
             workout = self._ride.view().workout
-            if workout is not None:
+            if workout is None:  # just over, which nothing else may repaint for until the next tick
+                self._paint()
+            else:
                 self._show_workout(workout)
 
     def _show_workout(self, workout: WorkoutView) -> None:
         interval_left = self._ride_screen.query_one("#interval-left", Metric)
-        interval_left.show_text(workout.interval_left)
+        interval_left.show_text(clock(workout.interval_left_s))
         interval_left.set_class(workout.ending_soon, "ending")
         elapsed = self._ride_screen.query_one("#elapsed", Metric)
-        elapsed.show_label(f"ELAPSED OF {workout.duration}")
-        elapsed.show_text(workout.elapsed)
+        elapsed.show_label(f"ELAPSED OF {clock(workout.duration_s)}")
+        elapsed.show_text(clock(workout.elapsed_s))

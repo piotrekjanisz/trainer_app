@@ -143,7 +143,7 @@ async def test_a_trainer_without_erg_in_a_workout_tells_the_rider_it_rides_in_re
     async with _riding(ride) as listener:
         await until(lambda: listener.notices != [])
         assert listener.notices == [Notice(NO_ERG_WORKOUT, "warning")]
-        assert ride.view().target_line.endswith(" · resistance 0%")
+        assert ride.view().wanted == Resistance(0)
 
 
 async def test_a_pick_that_cannot_be_remembered_is_told_to_the_rider(tmp_path: Path) -> None:

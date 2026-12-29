@@ -3,10 +3,10 @@
 - **UI**: the screen and its widgets, which draw the ride's view and pass on the rider's keys (`tui.py`)
 - **RideWiring**: the one place that wires the rig, the trainer session and the ride control together, with the 1 s tick;
   no UI (`ride.py`)
-- **Core**: what the rider can ask for, which source each metric shows, power match, workouts and riding them, riding
-  as a whole (what the trainer is sent and what the screen shows), and the device picker's rows, independent of screen
-  and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `workout.py`, `intervals_text.py`, `workout_ride.py`,
-  `ride_control.py`, `picker.py`)
+- **Core**: what the rider can ask for, which source each metric shows, power match, power zones, workouts and riding
+  them, riding as a whole (what the trainer is sent and the facts a front end shows), and the device picker's rows,
+  independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `power_zone.py`, `workout.py`,
+  `intervals_text.py`, `workout_ride.py`, `ride_control.py`, `picker.py`)
 - **DeviceConnection**: what each device is, the rig (the devices in use, swapped one pick at a time), which ones are
   remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the FTMS,
   Heart Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
@@ -91,15 +91,49 @@ classDiagram
             +Mode target
         }
         class View {
-            +target_line
+            +Mode wanted
+            +pending
+            +matched
             +shown
+            +trainer_power_w
+            +show_trainer_power
             +power_graph
             +match
             +workout
+            +workout_done
             +power_adjustable
             +resistance_adjustable
         }
-        class WorkoutView
+        class WorkoutView {
+            +name
+            +duration_s
+            +steps
+            +step_index
+            +elapsed_s
+            +interval_left_s
+            +ending_soon
+            +paused
+            +intensity_percent
+            +target_w
+            +target_percent_ftp
+            +in_target
+        }
+        class StepView {
+            +start_s
+            +end_s
+            +duration_s
+            +label
+            +repeat
+            +ramp
+            +from_w
+            +to_w
+            +zone
+        }
+        class Zone {
+            <<enumeration>>
+            Z1 to Z7
+            +of(watts, ftp)$ Zone
+        }
         class Notice {
             +text
             +severity
@@ -150,19 +184,29 @@ classDiagram
             +follow_in_erg()
             +toggle_pause(at)
             +wanted(at) Mode | None
-            +target_w(at) int | None
-            +in_target(at) bool | None
-            +line(at) str
-            +clock_line(at) str
+            +view(at) WorkoutView | None
         }
         class Workout {
             +name
             +items
             +in_watts(ftp) Workout
+            +ridden
             +at(seconds) Moment | None
             +duration_s
         }
-        class Moment
+        class RiddenStep {
+            +step
+            +start_s
+            +end_s
+            +repeat
+            +ends_w
+            +target_w(into_s) float | None
+        }
+        class Moment {
+            +index
+            +target_w
+            +time_left_s
+        }
         class Learning
         class Correction {
             +percent
@@ -297,10 +341,15 @@ classDiagram
     RideControl ..> Write : hands out, one at a time
     RideControl ..> View
     RideControl ..> Rejected : takes back
+    View --> Mode : wanted
     View o-- "0..1" WorkoutView
+    WorkoutView o-- "1..*" StepView : steps, as ridden
+    StepView --> "0..1" Zone
+    WorkoutRide ..> WorkoutView : view
     WorkoutRide --> Workout : in watts
     WorkoutRide ..> Sample : power and cadence shown
     WorkoutRide ..> Mode : wanted
+    Workout o-- "1..*" RiddenStep : ridden
     Workout ..> Moment : at
     PowerMatch ..> Sample : trainer and power meter
     PowerMatch ..> Learning : reading

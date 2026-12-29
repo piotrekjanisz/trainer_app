@@ -1,9 +1,10 @@
 import pytest
 
 from trainer_app.modes import Erg, Resistance
+from trainer_app.power_zone import Zone
 from trainer_app.readings import Sample
 from trainer_app.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
-from trainer_app.workout_ride import WorkoutRide, clock
+from trainer_app.workout_ride import StepView, WorkoutRide, WorkoutView
 
 PEDALLING = Sample(power_w=200, cadence_rpm=90)
 STOPPED = Sample(power_w=0, cadence_rpm=0)
@@ -13,6 +14,12 @@ def _ride(ride: WorkoutRide, from_s: int, to_s: int, sample: Sample = PEDALLING)
     """Records the power and cadence shown once a second, as the app does."""
     for at in range(from_s, to_s + 1):
         ride.record(at, sample)
+
+
+def _view(ride: WorkoutRide, at: float) -> WorkoutView:
+    view = ride.view(at)
+    assert view is not None
+    return view
 
 
 def test_the_first_target_is_wanted_before_the_first_pedal_stroke_and_the_clock_waits_for_it() -> None:
@@ -84,7 +91,7 @@ def test_in_resistance_mode_the_workout_keeps_running_as_guidance_until_the_ride
     ride.ride_resistance(40)
     _ride(ride, 0, 130)
     ride.nudge_resistance(up=True)
-    assert (ride.wanted(130), ride.target_w(130), ride.follows_erg) == (Resistance(41), 300, False)
+    assert (ride.wanted(130), _view(ride, 130).target_w, ride.follows_erg) == (Resistance(41), 300, False)
     ride.follow_in_erg()
     ride.nudge_intensity(up=True)
     assert (ride.wanted(130), ride.follows_erg) == (Erg(303), True)  # 300 W at 101%
@@ -93,15 +100,15 @@ def test_in_resistance_mode_the_workout_keeps_running_as_guidance_until_the_ride
 def test_in_target_while_the_3_s_average_of_the_power_shown_is_within_5_percent_of_the_target() -> None:
     ride = WorkoutRide(Workout("W", (Steady(60, Watts(250)), FreeRide(60))))
     _ride(ride, 0, 10, Sample(power_w=238, cadence_rpm=90))  # 4.8% under
-    assert ride.in_target(10) is True
+    assert _view(ride, 10).in_target is True
     _ride(ride, 11, 11, Sample(power_w=180, cadence_rpm=90))  # (238 + 238 + 180) / 3 = 219
-    assert ride.in_target(11) is False
+    assert _view(ride, 11).in_target is False
     _ride(ride, 12, 13, Sample(power_w=262, cadence_rpm=90))  # (180 + 262 + 262) / 3 = 235
-    assert ride.in_target(13) is False
+    assert _view(ride, 13).in_target is False
     _ride(ride, 14, 14, Sample(power_w=262, cadence_rpm=90))
-    assert ride.in_target(14) is True
+    assert _view(ride, 14).in_target is True
     _ride(ride, 15, 70)
-    assert ride.in_target(70) is None  # no target to be in
+    assert _view(ride, 70).in_target is False  # no target to be in
 
 
 THRESHOLD = Workout(
@@ -114,77 +121,126 @@ THRESHOLD = Workout(
 )
 
 
+def _zones(ride: WorkoutRide) -> list[Zone | None]:
+    return [step.zone for step in _view(ride, 0).steps]
+
+
+def test_the_steps_are_listed_as_ridden_with_their_place_watts_and_zone() -> None:
+    workout = Workout(
+        "W",
+        (
+            Ramp(600, Watts(125), Watts(188), label="Warmup"),
+            Repeat(2, (Steady(240, Watts(262), label="Main set"), Steady(180, Watts(138), label="Main set"))),
+            FreeRide(300),
+        ),
+    )
+    assert _view(WorkoutRide(workout, ftp=250), 0).steps == (
+        StepView(0, 600, "Warmup", None, True, 125, 188, Zone.Z2),  # its middle, 156 W, is 62%
+        StepView(600, 840, "Main set", (1, 2), False, 262, 262, Zone.Z4),
+        StepView(840, 1020, "Main set", (1, 2), False, 138, 138, Zone.Z1),
+        StepView(1020, 1260, "Main set", (2, 2), False, 262, 262, Zone.Z4),
+        StepView(1260, 1440, "Main set", (2, 2), False, 138, 138, Zone.Z1),
+        StepView(1440, 1740, None, None, False, None, None, None),
+    )
+
+
+def test_the_steps_watts_and_zones_follow_the_intensity_in_resistance_mode_too() -> None:
+    ride = WorkoutRide(Workout("W", (Steady(60, Watts(200)), Ramp(60, Watts(100), Watts(200)))), ftp=200)
+    assert _zones(ride) == [Zone.Z4, Zone.Z2]
+    for _ in range(20):
+        ride.nudge_intensity(up=True)
+    ride.ride_resistance(40)
+    assert [(step.from_w, step.to_w) for step in _view(ride, 0).steps] == [(240, 240), (120, 240)]
+    assert _zones(ride) == [Zone.Z5, Zone.Z3]  # 120%, and 90% in the ramp's middle
+
+
+def test_without_an_ftp_no_step_has_a_zone() -> None:
+    assert set(_zones(WorkoutRide(THRESHOLD))) == {None}
+
+
+def test_a_ramp_whose_ends_round_to_the_same_watts_is_still_a_ramp() -> None:
+    ride = WorkoutRide(Workout("W", (Ramp(60, Watts(100), Watts(101)),)))
+    for _ in range(50):
+        ride.nudge_intensity(up=False)
+    step = _view(ride, 0).steps[0]
+    assert (step.from_w, step.to_w, step.ramp) == (50, 50, True)
+
+
+def test_the_steps_are_the_same_list_until_the_intensity_changes() -> None:
+    ride = WorkoutRide(THRESHOLD, ftp=250)
+    steps = _view(ride, 0).steps
+    _ride(ride, 0, 700)
+    assert _view(ride, 700).steps is steps
+    ride.nudge_intensity(up=True)
+    assert _view(ride, 700).steps is not steps
+
+
+def test_the_view_says_where_the_rider_is_in_the_workout() -> None:
+    ride = WorkoutRide(THRESHOLD, ftp=250)
+    _ride(ride, 0, 1127, Sample(power_w=262, cadence_rpm=90))
+    view = _view(ride, 1127.25)
+    assert (view.name, view.duration_s, view.elapsed_s, view.step_index) == ("Threshold", 2580, 1127.25, 3)
+    assert (view.interval_left_s, view.ending_soon) == (133, False)  # 132.75 s, rounded up
+    assert (view.paused, view.intensity_percent) == (False, 100)
+    assert (view.target_w, view.target_percent_ftp, view.in_target) == (262, 105, True)
+
+
+def test_the_target_is_at_the_intensity_and_moves_along_a_ramp() -> None:
+    ride = WorkoutRide(THRESHOLD, ftp=250)
+    for _ in range(10):
+        ride.nudge_intensity(up=True)
+    assert (_view(ride, 0).target_w, _view(ride, 0).target_percent_ftp) == (138, 55)
+    _ride(ride, 0, 300)
+    view = _view(ride, 300)
+    assert (view.target_w, view.target_percent_ftp, view.intensity_percent) == (172, 69, 110)  # 156.5 W at 110%
+
+
+def test_a_free_ride_step_has_no_target_and_without_an_ftp_there_is_no_percentage() -> None:
+    ride = WorkoutRide(Workout("W", (Steady(10, Watts(200)), FreeRide(60))))
+    assert (_view(ride, 0).target_w, _view(ride, 0).target_percent_ftp) == (200, None)
+    ride = WorkoutRide(Workout("W", (Steady(10, Watts(200)), FreeRide(60))), ftp=250)
+    _ride(ride, 0, 20)
+    view = _view(ride, 20)
+    assert (view.target_w, view.target_percent_ftp, view.in_target) == (None, None, False)
+
+
 @pytest.mark.parametrize(
-    ("elapsed_s", "line"),
+    ("elapsed_s", "interval_left_s", "ending_soon"),
     [
-        (300, "Warmup · 156 W (62%) ramping to 188 W · next 4:00 at 262 W"),
-        (1127, "Main set 2/4 · 262 W (105%) · next 3:00 at 138 W"),
-        (2279, "Main set 4/4 · 138 W (55%) · next 5:00 free ride"),
-        (2400, "free ride"),
+        (589, 11, False),
+        (589.5, 11, False),  # 10.5 s left shows as 11
+        (590, 10, True),
+        (599.5, 1, True),
+        (600, 240, False),
+        (2400, 180, False),  # a free-ride step counts down too
+        (2570, 10, True),  # and the last step warns too
     ],
 )
-def test_the_workout_line_says_where_the_rider_is_and_what_comes_next(elapsed_s: int, line: str) -> None:
-    ride = WorkoutRide(THRESHOLD, ftp=250)
-    _ride(ride, 0, elapsed_s)
-    assert ride.line(elapsed_s) == line
-
-
-def test_the_workout_line_shows_targets_at_the_intensity_and_without_ftp_in_watts_only() -> None:
+def test_the_interval_is_ending_soon_in_its_last_10_s(
+    elapsed_s: float, interval_left_s: int, ending_soon: bool
+) -> None:
     ride = WorkoutRide(THRESHOLD)
-    ride.nudge_intensity(up=True)
-    _ride(ride, 0, 1127)
-    assert ride.line(1127) == "Main set 2/4 · 265 W · next 3:00 at 139 W"
-
-
-def test_the_states_line_says_when_paused_and_the_intensity_is_not_100() -> None:
-    ride = WorkoutRide(THRESHOLD)
-    assert ride.states_line(0) == "paused"
-    _ride(ride, 0, 1127)
-    assert ride.states_line(1127) == ""
-    ride.nudge_intensity(up=False)
-    ride.toggle_pause(1127)
-    assert ride.states_line(1130) == "paused · intensity 99%"
-
-
-def test_the_interval_clock_counts_down_each_step_and_the_workout_clock_up_to_its_total() -> None:
-    ride = WorkoutRide(THRESHOLD)
-    assert (ride.interval_left_s(0), ride.elapsed_s(0), ride.duration_s) == (600, 0, 2580)
-    _ride(ride, 0, 1127)
-    assert (ride.interval_left_s(1127), ride.elapsed_s(1127)) == (133, 1127)
-    _ride(ride, 1128, 2400)
-    assert ride.interval_left_s(2400) == 180  # a free-ride step counts down too
-
-
-@pytest.mark.parametrize(
-    ("elapsed_s", "ending_soon"),
-    [(589, False), (590, True), (599, True), (600, False), (2570, True)],  # 2570: the last step warns too
-)
-def test_the_interval_is_ending_soon_in_its_last_10_s(elapsed_s: int, ending_soon: bool) -> None:
-    ride = WorkoutRide(THRESHOLD)
-    _ride(ride, 0, elapsed_s)
-    assert ride.ending_soon(elapsed_s) is ending_soon
+    _ride(ride, 0, int(elapsed_s))
+    view = _view(ride, elapsed_s)
+    assert (view.interval_left_s, view.ending_soon) == (interval_left_s, ending_soon)
 
 
 def test_ending_soon_holds_while_paused() -> None:
     ride = WorkoutRide(THRESHOLD)
     _ride(ride, 0, 595)
     ride.toggle_pause(595)
-    assert (ride.paused(700), ride.ending_soon(700)) == (True, True)
+    assert (_view(ride, 700).paused, _view(ride, 700).ending_soon) == (True, True)
 
 
-def test_once_the_workout_is_over_there_is_no_interval_left_and_nothing_ending() -> None:
+def test_once_the_workout_is_over_it_wants_nothing_more_of_the_trainer_and_has_nothing_to_show() -> None:
     ride = WorkoutRide(Workout("W", (Steady(60, Watts(200)),)))
-    _ride(ride, 0, 70)
-    assert (ride.interval_left_s(70), ride.ending_soon(70)) == (None, False)
+    _ride(ride, 0, 59)
+    assert ride.view(59.9) is not None
+    assert (ride.view(60), ride.wanted(60)) == (None, None)
 
 
-@pytest.mark.parametrize(("seconds", "text"), [(0, "0:00"), (133, "2:13"), (2580, "43:00"), (3725, "1:02:05")])
-def test_clock_shows_minutes_and_seconds_and_hours_from_an_hour(seconds: int, text: str) -> None:
-    assert clock(seconds) == text
-
-
-def test_once_the_workout_is_over_it_wants_nothing_more_of_the_trainer_and_says_so() -> None:
-    ride = WorkoutRide(Workout("W", (Steady(60, Watts(200)),)))
-    _ride(ride, 0, 70)
-    assert (ride.wanted(70), ride.target_w(70), ride.in_target(70), ride.line(70)) == (None, None, None, "Workout done")
-    assert ride.done(70)
+def test_a_ramp_of_no_length_is_listed_with_both_its_ends_and_skipped() -> None:
+    ride = WorkoutRide(Workout("W", (Ramp(0, Watts(100), Watts(200)), Steady(60, Watts(200)))), ftp=200)
+    view = _view(ride, 0)
+    assert view.steps[0] == StepView(0, 0, None, None, True, 100, 200, Zone.Z2)
+    assert (view.step_index, view.target_w) == (1, 200)

@@ -1,6 +1,17 @@
 import pytest
 
-from trainer_app.workout import FreeRide, MissingFtp, Moment, PercentFtp, Ramp, Repeat, Steady, Watts, Workout
+from trainer_app.workout import (
+    FreeRide,
+    MissingFtp,
+    Moment,
+    PercentFtp,
+    Ramp,
+    Repeat,
+    RiddenStep,
+    Steady,
+    Watts,
+    Workout,
+)
 
 
 def _at(workout: Workout, seconds: float) -> Moment:
@@ -12,7 +23,7 @@ def _at(workout: Workout, seconds: float) -> Moment:
 def test_a_steady_step_holds_its_target_and_counts_down() -> None:
     workout = Workout("W", (Steady(300, Watts(250)),))
     moment = _at(workout, 100)
-    assert (moment.target_w, moment.time_left_s, moment.next_step) == (250, 200, None)
+    assert (moment.target_w, moment.time_left_s) == (250, 200)
     assert workout.duration_s == 300
 
 
@@ -25,7 +36,7 @@ def test_a_ramp_moves_evenly_from_its_start_to_its_end_target(seconds: float, ta
 def test_a_free_ride_step_has_no_target() -> None:
     workout = Workout("W", (Steady(60, Watts(200)), FreeRide(300)))
     moment = _at(workout, 90)
-    assert (moment.step, moment.target_w, moment.time_left_s) == (FreeRide(300), None, 270)
+    assert (moment.index, moment.target_w, moment.time_left_s) == (1, None, 270)
 
 
 WARMUP = Ramp(600, Watts(125), Watts(188), label="Warmup")
@@ -39,35 +50,26 @@ def test_the_duration_counts_every_repetition() -> None:
     assert THRESHOLD.duration_s == 600 + 4 * (240 + 180) + 300
 
 
-def test_a_step_outside_a_repeat_has_no_repeat_position() -> None:
-    moment = _at(THRESHOLD, 0)
-    assert (moment.step, moment.repeat, moment.next_step) == (WARMUP, None, WORK)
-
-
-@pytest.mark.parametrize(
-    ("seconds", "step", "repeat", "time_left_s", "next_step"),
-    [
-        (600, WORK, (1, 4), 240, REST),
-        (600 + 240 + 179, REST, (1, 4), 1, WORK),  # the next step is the next repetition's first
-        (600 + 420 + 60, WORK, (2, 4), 180, REST),
-        (600 + 3 * 420 + 240, REST, (4, 4), 180, COOLDOWN),  # the last repetition leads out of the block
-    ],
-)
-def test_a_step_in_a_repeat_knows_which_repetition_it_is_and_what_comes_next(
-    seconds: float, step: Steady, repeat: tuple[int, int], time_left_s: float, next_step: Steady
-) -> None:
-    moment = _at(THRESHOLD, seconds)
-    assert (moment.step, moment.repeat, moment.time_left_s, moment.next_step) == (
-        step,
-        repeat,
-        time_left_s,
-        next_step,
+def test_the_steps_as_ridden_have_the_repeats_unrolled_and_say_when_each_starts() -> None:
+    workout = Workout("W", (WARMUP, Repeat(2, (WORK, REST)), COOLDOWN))
+    assert workout.ridden == (
+        RiddenStep(WARMUP, 0, None),
+        RiddenStep(WORK, 600, (1, 2)),
+        RiddenStep(REST, 840, (1, 2)),
+        RiddenStep(WORK, 1020, (2, 2)),
+        RiddenStep(REST, 1260, (2, 2)),
+        RiddenStep(COOLDOWN, 1440, None),
     )
+
+
+@pytest.mark.parametrize(("seconds", "index"), [(0, 0), (599.9, 0), (600, 1), (1019, 2), (1020, 3), (2579, 9)])
+def test_a_moment_says_which_of_the_steps_as_ridden_it_is_in(seconds: float, index: int) -> None:
+    assert _at(THRESHOLD, seconds).index == index
 
 
 def test_the_last_second_is_still_the_last_step_and_then_the_workout_is_over() -> None:
     last = _at(THRESHOLD, THRESHOLD.duration_s - 1)
-    assert (last.step, last.time_left_s, last.next_step) == (COOLDOWN, 1, None)
+    assert (last.index, last.time_left_s) == (9, 1)
     assert THRESHOLD.at(THRESHOLD.duration_s) is None
     assert THRESHOLD.at(THRESHOLD.duration_s + 60) is None
 
