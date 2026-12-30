@@ -133,11 +133,10 @@ class Drawing:
         devices_width = len(frame.said.devices) * DEVICE_WIDTH
         c.text(frame.said.name, MARGIN, 62, 26, INK, BOLD, max_width=min(520, c.w - 2 * MARGIN - devices_width - 30))
         self._devices(frame.said.devices, c.w - MARGIN - devices_width, frame.over)
-        self._left(frame.said.left, middle_y, side_width)
+        self._left(frame.said.left, frame.said.how_to_go_on, middle_y, side_width)
         for metric, y in zip(frame.said.right, (-74, 62, 198), strict=True):
             self._metric(metric, c.w - MARGIN, middle_y + y)
         c.text(frame.said.ridden, MARGIN, strip_y - 24, 20, SOFT)
-        c.text(frame.said.how_to_go_on, c.w - MARGIN, strip_y - 24, 26, INK, BOLD, "right")
         self._draw_strip(frame.view, MARGIN, strip_y, c.w - 2 * MARGIN)
         self._controls(frame.said, controls_y, frame.over)
         if frame.dialog is not None:
@@ -233,12 +232,17 @@ class Drawing:
 
     # The sides and the top.
 
-    def _left(self, left: Left, middle_y: float, width: float) -> None:
+    def _left(self, left: Left, how_to_go_on: str, middle_y: float, width: float) -> None:
         c = self._canvas
         c.text(left.title, MARGIN, middle_y - 122, 30, SOFT, max_width=width)
         size = min(164.0, 164 * width / c.number_width(left.clock.text, 164))
         c.number(left.clock.text, MARGIN - 4, middle_y + 18, size, COLORS[left.clock.role])
-        c.text(left.note, MARGIN, middle_y + 60, 24, FAINT)
+        if how_to_go_on:  # filled in, so that a stopped clock is not missed
+            words_width = min(width, c.width(how_to_go_on, 28, BOLD) + 40)
+            c.box(MARGIN, middle_y + 36, words_width, 52, COLORS[Role.WARNING], 12)
+            c.text(how_to_go_on, MARGIN + 20, middle_y + 72, 28, BACKGROUND, BOLD, max_width=words_width - 38)
+        else:
+            c.text(left.note, MARGIN, middle_y + 60, 24, FAINT)
         if left.next is not None:
             c.text("Next", MARGIN, middle_y + 128, 20, FAINT)
             c.text(left.next, MARGIN, middle_y + 160, 28, INK, BOLD, max_width=width)

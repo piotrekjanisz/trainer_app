@@ -86,8 +86,8 @@ zones (which need your FTP). Without a workout it starts 10 minutes wide. It gro
 end.
 
 The clock starts on your first pedal stroke. It stops by itself 3 s after your cadence drops under 20 rpm, and goes on
-when you pedal. `space` pauses it until you press `space` again (pedalling does not resume it), and also resumes a
-clock that stopped by itself. The trainer keeps its target meanwhile.
+when you pedal. `space` pauses it: press it again to go on, or stop pedalling for 3 s and start again. It also resumes a
+clock that stopped by itself. While the clock is stopped, a bright label under the time says how to go on. The trainer keeps its target meanwhile.
 
 | Key | |
 |---|---|

@@ -75,7 +75,8 @@ or the rider's own in ERG. The gauge is green then, and says `On target`.
 
 **Workout clock**: the time ridden, with or without a workout; in a workout, also how far into it the rider is. It
 starts on the first pedal stroke, stops by itself when cadence stays under 20 rpm for 3 s, and goes on when the rider
-pedals again. `space` pauses it until `space` is pressed again, and resumes it after a stop of its own. The trainer
+pedals again. `space` pauses it, until `space` is pressed again or the rider stops pedalling and starts again,
+and resumes it after a stop of its own. The trainer
 keeps its target while it is stopped.
 
 **Extension**: a 5-minute step without a target that the app adds when the workout runs out, and again each time one

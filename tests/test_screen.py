@@ -146,8 +146,13 @@ def test_the_next_step_is_told_by_its_length_and_target(workout: Workout, at: in
     assert (left.title, left.next) == (title, following)
 
 
+def test_the_time_is_faded_while_the_clock_is_stopped_also_in_a_steps_last_10_s() -> None:
+    assert _say(replace(_at(700), stopped=True)).left.clock.role is Role.MUTED
+    assert _say(replace(_at(595), stopped=True)).left.clock.role is Role.MUTED
+
+
 def test_without_a_workout_the_left_counts_the_time_ridden_up() -> None:
-    assert _say(replace(FREE, elapsed_s=1162.9)).left == Left("Time ridden", Words("19:22"), "", None)
+    assert _say(replace(FREE, elapsed_s=1162.9, stopped=False)).left == Left("Time ridden", Words("19:22"), "", None)
 
 
 def test_in_an_extension_the_left_says_workout_done_with_a_countdown_that_never_warns() -> None:

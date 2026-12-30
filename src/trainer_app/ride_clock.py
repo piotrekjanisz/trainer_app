@@ -11,7 +11,7 @@ class RideClock:
         self._elapsed_s = 0.0
         self._since: float | None = None  # when the clock last started running; None while it is stopped
         self._pedalled_at = 0.0  # the clock runs until STOP_AFTER_S after this
-        self._held = False  # paused with space: only space resumes it
+        self._held = False  # paused with space, and the rider has not stopped pedalling since: only space resumes it
 
     def record(self, at: float, cadence_rpm: float | None) -> None:
         """The cadence on screen."""
@@ -21,6 +21,8 @@ class RideClock:
             self._pedalled_at = at
             if self._since is None and not self._held:
                 self._since = at
+        elif at >= self._pedalled_at + STOP_AFTER_S:
+            self._held = False
 
     def toggle(self, at: float) -> None:
         """Space: pauses the clock, or resumes it, even without pedalling (until it stops by itself again)."""
@@ -41,7 +43,9 @@ class RideClock:
         return self._since is None or at >= self._pedalled_at + STOP_AFTER_S
 
     def pedalling_starts_it(self, at: float) -> bool:
-        """Whether a stopped clock goes on by pedalling, rather than only with space."""
+        """Whether a stopped clock goes on by pedalling, rather than only with space.
+
+        After a pause, the rider has to stop first: or going on pedalling would undo it at once."""
         return self.stopped(at) and not self._held
 
     def _stop(self, at: float) -> None:

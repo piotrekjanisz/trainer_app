@@ -4,7 +4,7 @@ Pure: the window draws it, and decides where and in which colours. The workout s
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 
 from trainer_app.devices import DEVICES
@@ -128,7 +128,7 @@ def screen(view: View, statuses: Mapping[Source, Status]) -> Screen:
     return Screen(
         name="" if view.workout is None else view.workout.name,
         devices=_devices(statuses),
-        left=_left(view),
+        left=_faded(_left(view)) if view.stopped else _left(view),
         gauge=_gauge(view),
         right=(
             Metric("Cadence", _number(view.shown.cadence_rpm), "rpm"),
@@ -220,6 +220,11 @@ def _left(view: View) -> Left:
         note="left in this step",
         next=_next_step(workout, workout.step_index),
     )
+
+
+def _faded(left: Left) -> Left:
+    """While the clock is stopped."""
+    return replace(left, clock=replace(left.clock, role=Role.MUTED))
 
 
 def _step_title(workout: WorkoutView, index: int) -> str:

@@ -33,6 +33,20 @@ def test_the_clock_stops_3_s_after_the_cadence_drops_under_20_rpm_and_goes_on_wi
     assert _state(clock, 70) == (42, False, False)
 
 
+def test_after_a_pause_the_clock_goes_on_once_the_rider_has_stopped_and_pedals_again() -> None:
+    clock = RideClock()
+    _ride(clock, 0, 10)
+    clock.toggle(10)
+    _ride(clock, 11, 20)  # still pedalling from before the pause
+    assert _state(clock, 20) == (10, STOPPED, not PEDALLING_STARTS_IT)
+    _ride(clock, 21, 22, cadence_rpm=0)
+    assert _state(clock, 22) == (10, STOPPED, not PEDALLING_STARTS_IT)  # too short to be a stop
+    _ride(clock, 23, 30, cadence_rpm=0)
+    assert _state(clock, 30) == (10, STOPPED, PEDALLING_STARTS_IT)
+    _ride(clock, 31, 41)
+    assert _state(clock, 41) == (20, False, False)
+
+
 def test_space_pauses_the_clock_while_pedalling_until_it_is_pressed_again() -> None:
     clock = RideClock()
     _ride(clock, 0, 10)
