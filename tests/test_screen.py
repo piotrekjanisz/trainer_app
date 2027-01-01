@@ -5,12 +5,12 @@ from dataclasses import replace
 
 import pytest
 
+from trainer_app.gui.screen import Action, Button, DeviceLine, Gauge, Left, Metric, Role, Screen, Stepper, Words, screen
 from trainer_app.link import Connected, Looking, Retrying, Status
 from trainer_app.modes import Erg, Free, Resistance
 from trainer_app.power_match import Correction, Learning, Level
 from trainer_app.readings import Sample, Source
 from trainer_app.ride_control import RideControl, View
-from trainer_app.screen import Action, Button, DeviceLine, Gauge, Left, Metric, Role, Screen, Stepper, Words, screen
 from trainer_app.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
 from trainer_app.workout_ride import WorkoutRide
 

@@ -1,7 +1,7 @@
 from trainer_app import cps, ftms, hrs
-from trainer_app.bluetooth import Advertisement
+from trainer_app.advertisement import Advertisement
+from trainer_app.gui.picker import Row, Section, sections
 from trainer_app.link import Connected, Looking
-from trainer_app.picker import Row, Section, sections
 from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
 

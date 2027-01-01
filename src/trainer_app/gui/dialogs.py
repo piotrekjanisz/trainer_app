@@ -3,8 +3,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from trainer_app.gui.picker import Pick, Section
 from trainer_app.modes import Erg, Resistance
-from trainer_app.picker import Pick, Section
 from trainer_app.power_zone import percent_of_ftp
 
 MOST_DIGITS = 4

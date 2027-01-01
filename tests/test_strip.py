@@ -1,6 +1,6 @@
 import pytest
 
-from trainer_app.strip import power_lines, span_s, top_w
+from trainer_app.gui.strip import power_lines, span_s, top_w
 from trainer_app.workout import FreeRide, Steady, Watts, Workout
 from trainer_app.workout_ride import WorkoutRide
 

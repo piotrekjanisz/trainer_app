@@ -6,7 +6,7 @@ It only reads what a scan has seen: no scanning or screen here.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from trainer_app.bluetooth import Advertisement
+from trainer_app.advertisement import Advertisement
 from trainer_app.devices import DEVICES, SENSORS, Device
 from trainer_app.link import Connected, Status
 from trainer_app.readings import Source

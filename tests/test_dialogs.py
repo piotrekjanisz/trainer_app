@@ -1,8 +1,8 @@
 from fakes import strap_ad, trainer_ad
 
-from trainer_app.dialogs import DevicePicker, TargetEntry
+from trainer_app.gui.dialogs import DevicePicker, TargetEntry
+from trainer_app.gui.picker import sections
 from trainer_app.modes import Erg, Resistance
-from trainer_app.picker import sections
 from trainer_app.readings import Source
 
 

@@ -2,7 +2,6 @@
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
 from typing import Protocol
 
 from bleak import BleakClient, BleakScanner
@@ -11,23 +10,11 @@ from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 from bleak.exc import BleakDeviceNotFoundError
 
+from trainer_app.advertisement import Advertisement
+
 BATTERY_LEVEL = "00002a19-0000-1000-8000-00805f9b34fb"  # the Battery Service's, which sensors may offer
 
 NotifyCallback = Callable[[BleakGATTCharacteristic, bytearray], None]
-
-
-@dataclass(frozen=True)
-class Advertisement:
-    """A device a scan has seen."""
-
-    address: str  # on macOS, CoreBluetooth's per-machine UUID
-    name: str
-    rssi: int  # signal strength, in dBm
-    services: frozenset[str]
-
-
-# Passes on each advertisement seen, while it is entered.
-Scan = Callable[[Callable[[Advertisement], None]], AbstractAsyncContextManager[None]]
 
 
 class GattClient(Protocol):

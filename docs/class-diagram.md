@@ -1,17 +1,18 @@
 # Class diagram
 
 - **UI**: the window, which draws the ride's view and passes on the rider's keys and clicks (`window.py`, `drawing.py`,
-  `canvas.py`), and, pure, what the screen says, the strip and the dialogs (`screen.py`, `strip.py`, `dialogs.py`)
+  `canvas.py`), and, pure, what the screen says, the strip, the dialogs and the device picker's rows (`screen.py`,
+  `strip.py`, `dialogs.py`, `picker.py`), all in the `gui` folder
 - **RideWiring**: the one place that wires the rig, the trainer session and the ride control together, with the 1 s tick;
   no UI (`ride.py`)
 - **Core**: what the rider can ask for, which source each metric shows, power match, power zones, workouts and riding
-  them, riding as a whole (what the trainer is sent and the facts a front end shows), and the device picker's rows,
+  them, and riding as a whole (what the trainer is sent and the facts a front end shows),
   independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `power_zone.py`, `workout.py`,
-  `intervals_text.py`, `workout_ride.py`, `ride_clock.py`, `power_history.py`, `ride_control.py`, `picker.py`)
+  `intervals_text.py`, `workout_ride.py`, `ride_clock.py`, `power_history.py`, `ride_control.py`)
 - **DeviceConnection**: what each device is, the rig (the devices in use, swapped one pick at a time), which ones are
   remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the FTMS,
   Heart Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
-  `remembered.py`, `link.py`, `bluetooth.py`, `trainer.py`, `trainer_session.py`,
+  `remembered.py`, `link.py`, `advertisement.py`, `bluetooth.py`, `trainer.py`, `trainer_session.py`,
   `sensors.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
   library)
 
@@ -71,6 +72,19 @@ classDiagram
             +showing(sections)
         }
         class QuitQuestion
+        class Row {
+            +KnownDevice device
+            +str note
+            +chosen
+        }
+        class Section {
+            +Source source
+            +label
+        }
+        class Pick {
+            +Source source
+            +KnownDevice device
+        }
     }
     namespace RideWiring {
         class Ride {
@@ -166,19 +180,6 @@ classDiagram
         class Notice {
             +text
             +severity
-        }
-        class Row {
-            +KnownDevice device
-            +str note
-            +chosen
-        }
-        class Section {
-            +Source source
-            +label
-        }
-        class Pick {
-            +Source source
-            +KnownDevice device
         }
         class Mode {
             <<union>>

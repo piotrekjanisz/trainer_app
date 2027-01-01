@@ -5,7 +5,8 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from trainer_app import cps, ftms, hrs
-from trainer_app.bluetooth import Advertisement, Connector, DeviceNotFound, GattClient
+from trainer_app.advertisement import Advertisement
+from trainer_app.bluetooth import Connector, DeviceNotFound, GattClient
 from trainer_app.modes import Mode
 from trainer_app.readings import Source
 from trainer_app.simulator import SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer

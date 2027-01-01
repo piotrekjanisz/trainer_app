@@ -13,19 +13,19 @@ from bleak.exc import BleakError
 from fakes import Nearby, Recorder, strap_ad, trainer_ad, until
 
 from trainer_app import remembered, simulator
-from trainer_app.bluetooth import Advertisement
-from trainer_app.dialogs import DevicePicker, QuitQuestion
+from trainer_app.advertisement import Advertisement
+from trainer_app.gui.dialogs import DevicePicker, QuitQuestion
+from trainer_app.gui.picker import Pick
+from trainer_app.gui.screen import Action
+from trainer_app.gui.window import RideWindow
 from trainer_app.link import Connected
 from trainer_app.modes import Erg, Resistance
-from trainer_app.picker import Pick
 from trainer_app.readings import Source
 from trainer_app.remembered import KnownDevice
 from trainer_app.ride import Ride
 from trainer_app.ride_control import NO_ERG_WORKOUT, Notice
 from trainer_app.rig import Rig
-from trainer_app.screen import Action
 from trainer_app.simulator import Demo
-from trainer_app.window import RideWindow
 from trainer_app.workout import FreeRide, Steady, Watts, Workout
 
 STEADY = Workout("W", (Steady(600, Watts(200)),))

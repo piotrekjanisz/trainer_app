@@ -11,12 +11,12 @@ from trainer_app import intervals_text
 from trainer_app.bluetooth import Connector, connect_bluetooth, scan
 from trainer_app.config import ConfigError, config_path, read_settings
 from trainer_app.devices import DEVICES
+from trainer_app.gui.window import RideWindow
 from trainer_app.readings import Source
 from trainer_app.remembered import state_path
 from trainer_app.ride import Ride
 from trainer_app.rig import Rig
 from trainer_app.simulator import Demo
-from trainer_app.window import RideWindow
 from trainer_app.workout import Workout
 
 
