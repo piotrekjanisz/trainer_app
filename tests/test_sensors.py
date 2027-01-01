@@ -45,5 +45,5 @@ async def test_a_power_meter_passes_on_power_and_cadence_timed_by_the_clock_it_i
     assert samples == [
         Sample(power_w=231, cadence_rpm=None),  # two crank events are needed for a cadence
         Sample(power_w=231, cadence_rpm=60),
-        Sample(power_w=231, cadence_rpm=0),
+        Sample(power_w=231, cadence_rpm=0, cadence_age_s=4),
     ]

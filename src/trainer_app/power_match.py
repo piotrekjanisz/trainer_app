@@ -100,8 +100,8 @@ class PowerMatch:
         return round(trainer_w * self._applied_ratio) if self.on else trainer_w
 
     def reading(self) -> Learning | Correction | None:
-        """What the correction reads; None while switched off or while the power meter is away."""
-        if not self.on or not self._meter_sending:
+        """What the correction reads; None while switched off."""
+        if not self.on:
             return None
         if self._window_ratio is None:
             return Learning()

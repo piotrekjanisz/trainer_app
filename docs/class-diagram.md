@@ -167,11 +167,6 @@ classDiagram
             +text
             +severity
         }
-        class Advertisement {
-            +str address
-            +str name
-            +int rssi
-        }
         class Row {
             +KnownDevice device
             +str note
@@ -270,6 +265,11 @@ classDiagram
         }
     }
     namespace DeviceConnection {
+        class Advertisement {
+            +str address
+            +str name
+            +int rssi
+        }
         class Rig {
             +remembered(path, connect)$ Rig
             +fixed(connectors)$ Rig

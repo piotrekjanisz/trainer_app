@@ -569,3 +569,44 @@ def test_a_resistance_ridden_during_the_workout_carries_on_into_the_extension() 
     assert _adjustable(control, 10) == (False, True)
     control.nudge_resistance(up=True, at=10)
     assert control.view(10).wanted == Resistance(41)
+
+
+def _pedal_with_a_power_meter(control: RideControl, from_s: int, to_s: int, last_turn_s: int) -> None:
+    """A power meter goes on sending its last crank turn after the rider has stopped."""
+    for at in range(from_s, to_s + 1):
+        still_s = max(0, at - last_turn_s)
+        rpm = 90 if still_s <= 3 else 0
+        control.record(Source.POWER_METER, Sample(power_w=0, cadence_rpm=rpm, cadence_age_s=still_s), at)
+        control.tick(at)
+
+
+def test_the_clock_stops_3_s_after_the_last_crank_turn_a_power_meter_saw() -> None:
+    control = RideControl(0)
+    _pedal_with_a_power_meter(control, 0, 20, last_turn_s=10)
+    assert (control.view(20).elapsed_s, control.view(20).stopped) == (13, True)
+
+
+def test_with_a_power_meter_too_a_pause_ends_by_pedalling_after_a_short_stop() -> None:
+    control = RideControl(0)
+    _pedal_with_a_power_meter(control, 0, 10, last_turn_s=10)
+    control.toggle_pause(10)
+    _pedal_with_a_power_meter(control, 11, 14, last_turn_s=10)
+    assert control.view(14).pedalling_starts_it
+    _pedal_with_a_power_meter(control, 15, 20, last_turn_s=20)
+    assert (control.view(20).elapsed_s, control.view(20).stopped) == (15, False)
+
+
+def test_power_match_is_learning_as_soon_as_the_power_meter_sends_and_after_a_swap() -> None:
+    control = RideControl(0)
+    control.record(Source.POWER_METER, Sample(power_w=200), 0.5)
+    assert control.view(0.5).match == Learning()
+    control.tick(1)
+    control.device_swapped(Source.TRAINER)
+    assert control.view(1.5).match == Learning()
+
+
+def test_the_match_reading_is_gone_while_the_power_meter_is_away() -> None:
+    control = RideControl(0)
+    control.record(Source.POWER_METER, Sample(power_w=200), 0)
+    assert control.view(3).match == Learning()
+    assert control.view(4).match is None

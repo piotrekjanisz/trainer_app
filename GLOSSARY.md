@@ -81,7 +81,8 @@ keeps its target while it is stopped.
 
 **Extension**: a 5-minute step without a target that the app adds when the workout runs out, and again each time one
 runs out. Ridden at the rider's last resistance, with the rider in manual control: a target of their own holds across
-later Extensions. There are none without a workout. _Avoid_: cooldown (a planned step), free ride (the wider term).
+later Extensions. There are none without a workout. _Avoid_: cooldown (a planned step), free ride (the wider term,
+which the screen does use for what comes after the last step).
 
 **Strip**: the picture of the whole ride along the bottom of the screen: the workout's steps, the power ridden, and a
 line at now. It grows by 5 minutes each time the clock reaches its end.

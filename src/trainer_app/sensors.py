@@ -29,8 +29,12 @@ async def start_power_meter(client: GattClient, on_sample: Callable[[Sample], No
 
     def __on_measurement(_: BleakGATTCharacteristic, data: bytearray) -> None:
         measurement = cps.parse_measurement(bytes(data))
-        rpm = None if measurement.crank is None else cadence.update(measurement.crank, now())
-        on_sample(Sample(power_w=measurement.power_w, cadence_rpm=rpm))
+        if measurement.crank is None:
+            on_sample(Sample(power_w=measurement.power_w))
+            return
+        at = now()
+        rpm = cadence.update(measurement.crank, at)
+        on_sample(Sample(power_w=measurement.power_w, cadence_rpm=rpm, cadence_age_s=cadence.age_s(at)))
 
     await client.start_notify(cps.CYCLING_POWER_MEASUREMENT, __on_measurement)
 

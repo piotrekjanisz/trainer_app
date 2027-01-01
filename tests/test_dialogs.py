@@ -63,7 +63,12 @@ def test_the_highlight_stays_on_its_device_as_others_appear() -> None:
     assert _highlighted(picker.showing(sections([SUITO], {}, {}))) == (Source.TRAINER, "SUITO")  # it is gone
 
 
-def test_until_it_is_moved_the_highlight_stays_on_the_first_device() -> None:
+def test_the_highlight_stays_on_a_device_also_before_the_rider_moves_it() -> None:
+    picker = DevicePicker(sections([], {}, {})).showing(sections([POLAR], {}, {}))
+    assert _highlighted(picker.showing(sections([SUITO, POLAR], {}, {}))) == (Source.HEART_RATE_STRAP, "Polar")
+
+
+def test_with_no_device_yet_the_highlight_goes_to_the_first_to_appear() -> None:
     picker = DevicePicker(sections([], {}, {}))
     assert _highlighted(picker) == (Source.HEART_RATE_STRAP, None)
     assert _highlighted(picker.showing(sections([SUITO], {}, {}))) == (Source.TRAINER, "SUITO")

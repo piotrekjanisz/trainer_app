@@ -21,7 +21,7 @@ SUITO = KnownDevice("AA:01", "SUITO 123")
 class Ride:
     """Stands in for the ride: records, in order, the sessions it runs, the swaps it is told of and the statuses shown.
 
-    The statuses are the rig's, each time it says it changed, as the Devices pane would show them.
+    The statuses are the rig's, each time it says it changed, as the screen would show them.
     """
 
     def __init__(self, rig: Rig) -> None:

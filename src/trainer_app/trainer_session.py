@@ -46,7 +46,6 @@ class TrainerSession:
             self._on_sample(Sample(data.power_w, data.cadence_rpm, data.speed_kmh, data.heart_rate_bpm))
 
         trainer = await Trainer.connect(client, __on_data)
-        describe_device(describe_capabilities(trainer))
         self._on_ride_changed(self._control.trainer_connected(trainer.capabilities, self._now()))
         try:
             while True:
@@ -58,11 +57,3 @@ class TrainerSession:
         finally:
             self._control.trainer_lost()
             self._on_ride_changed(None)
-
-
-def describe_capabilities(trainer: Trainer) -> str:
-    """For the device's status: "ERG: 0-900 W, resistance: level 0-20"."""
-    power, resistance = trainer.capabilities.power, trainer.capabilities.resistance
-    erg = "no" if power is None else f"{power.minimum}-{power.maximum} W"
-    res = "no" if resistance is None else f"level {resistance.minimum / 10:g}-{resistance.maximum / 10:g}"
-    return f"ERG: {erg}, resistance: {res}"

@@ -1,4 +1,4 @@
-"""The ride's clock: the time ridden, with or without a workout. Cadence and time in; no Bluetooth or screen here."""
+"""The workout clock: the time ridden, with or without a workout. Cadence and time in; no Bluetooth or screen here."""
 
 PEDALLING_RPM = 20
 STOP_AFTER_S = 3.0  # without pedalling, the clock stops this long after the last pedal stroke
@@ -13,12 +13,12 @@ class RideClock:
         self._pedalled_at = 0.0  # the clock runs until STOP_AFTER_S after this
         self._held = False  # paused with space, and the rider has not stopped pedalling since: only space resumes it
 
-    def record(self, at: float, cadence_rpm: float | None) -> None:
-        """The cadence on screen."""
+    def record(self, at: float, cadence_rpm: float | None, cadence_age_s: float = 0.0) -> None:
+        """The cadence on screen, and how long ago the crank last turned."""
         if self._since is not None and self.stopped(at):
             self._stop(at)
-        if cadence_rpm is not None and cadence_rpm >= PEDALLING_RPM:
-            self._pedalled_at = at
+        if cadence_rpm is not None and cadence_rpm >= PEDALLING_RPM and cadence_age_s < STOP_AFTER_S:
+            self._pedalled_at = max(self._pedalled_at, at - cadence_age_s)
             if self._since is None and not self._held:
                 self._since = at
         elif at >= self._pedalled_at + STOP_AFTER_S:

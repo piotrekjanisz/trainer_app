@@ -45,7 +45,7 @@ class View:
     trainer_power_w: float | None  # beside the power meter's
     show_trainer_power: bool  # while the power meter is sending
     match: Learning | Correction | None  # None while switched off or without a power meter
-    elapsed_s: float  # the ride's clock: the time ridden
+    elapsed_s: float  # the workout clock: the time ridden
     stopped: bool  # the clock, which it also is before the first pedal stroke
     pedalling_starts_it: bool  # a stopped clock goes on by pedalling, rather than only with space
     target_w: int | None  # what the power is judged by: the workout's target, in resistance mode too, or the rider's
@@ -86,7 +86,8 @@ class RideControl:
         """About once a second: power match learns, the clock and the power history go on, and so does a workout."""
         trainer, meter = self._readings.latest(Source.TRAINER, at), self._readings.latest(Source.POWER_METER, at)
         self._power_match.record(at, self._confirmed, trainer, meter)
-        self._clock.record(at, self._readings.shown(at).cadence_rpm)
+        shown = self._readings.shown(at)
+        self._clock.record(at, shown.cadence_rpm, shown.cadence_age_s)
         if not self._clock.stopped(at):
             self._power_history.reach(self._clock.elapsed_s(at), self._mean_power_w(at))
         self._catch_up(at)
@@ -208,7 +209,7 @@ class RideControl:
             shown=self._readings.shown(at),
             trainer_power_w=self._readings.latest(Source.TRAINER, at).power_w,
             show_trainer_power=self._meter_sending(at),
-            match=self._power_match.reading(),
+            match=self._power_match.reading() if self._meter_sending(at) else None,
             elapsed_s=elapsed_s,
             stopped=self._clock.stopped(at),
             pedalling_starts_it=self._clock.pedalling_starts_it(at),

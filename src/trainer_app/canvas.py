@@ -63,6 +63,17 @@ class Canvas:
     def width(self, text: str, size: float, weight: Weight = MEDIUM) -> float:
         return self._font(size, weight).size(text)[0] / self.unit_px
 
+    def wrapped(self, text: str, size: float, max_width: float, max_lines: int, weight: Weight = MEDIUM) -> list[str]:
+        """Broken between words into lines; what is beyond the last one stays on it, for `text` to cut short."""
+        lines: list[str] = []
+        for word in text.split():
+            longer = f"{lines[-1]} {word}" if lines else word
+            if lines and (len(lines) == max_lines or self.width(longer, size, weight) <= max_width):
+                lines[-1] = longer
+            else:
+                lines.append(word)
+        return lines
+
     def text(
         self,
         text: str,

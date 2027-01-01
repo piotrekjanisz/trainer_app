@@ -12,7 +12,7 @@ from trainer_app.link import Status
 from trainer_app.picker import Pick, Row
 from trainer_app.power_zone import Zone
 from trainer_app.readings import Source
-from trainer_app.ride_control import Notice, View
+from trainer_app.ride_control import IN_TARGET_MARGIN, Notice, View
 from trainer_app.screen import (
     GAUGE_END,
     Action,
@@ -70,7 +70,7 @@ STRIP_HEIGHT = 100.0
 DEVICE_WIDTH = 210.0
 ARC_DEGREES = 125.0  # the gauge's arc runs this far either way from twelve o'clock
 ARC_WIDTH = 26.0
-BAND_DEGREES = 0.05 / GAUGE_END * ARC_DEGREES  # in target
+BAND_DEGREES = IN_TARGET_MARGIN / GAUGE_END * ARC_DEGREES  # in target
 STRIP_OVERSIZE = 2
 HEADING_HEIGHT = 44.0  # in the device picker
 ROW_HEIGHT = 54.0
@@ -266,14 +266,26 @@ class Drawing:
             else:
                 c.ring(x + 12, 46, 7, color, BACKGROUND)
             room = DEVICE_WIDTH - 40
-            c.text(device.label, x + 28, 52, 19, INK, BOLD, max_width=room)
-            battery = c.width(device.battery, 17) + 10 if device.battery else 0
-            wrong = device.role is Role.ERROR
-            used = c.text(device.detail, x + 28, 76, 17, INK if wrong else FAINT, max_width=room - battery)
-            c.text(device.battery, x + 38 + used, 76, 17, SOFT)
+            if device.role is Role.ERROR:
+                self._what_is_wrong(device, x + 28, room)
+            else:
+                c.text(device.label, x + 28, 52, 19, INK, BOLD, max_width=room)
+                battery = c.width(device.battery, 17) + 10 if device.battery else 0
+                used = c.text(device.detail, x + 28, 76, 17, FAINT, max_width=room - battery)
+                c.text(device.battery, x + 38 + used, 76, 17, SOFT)
             x += DEVICE_WIDTH
 
     # The strip.
+
+    def _what_is_wrong(self, device: DeviceLine, x: float, room: float) -> None:
+        """Over as many lines as it takes, within reason: the rider has to read why."""
+        c, y = self._canvas, 52.0
+        for line in c.wrapped(device.label, 19, room, 2, BOLD):
+            c.text(line, x, y, 19, INK, BOLD, max_width=room)
+            y += 22
+        for line in c.wrapped(device.detail, 17, room, 4):
+            c.text(line, x, y, 17, INK, max_width=room)
+            y += 20
 
     def _draw_strip(self, view: View, x: float, y: float, width: float) -> None:
         c = self._canvas

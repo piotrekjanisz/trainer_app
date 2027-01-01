@@ -53,7 +53,9 @@ class DevicePicker:
     """Every device in reach, one of them highlighted."""
 
     sections: Sequence[Section]
-    moved_to: Pick | None = None  # by the rider; until then the highlight is on the first device
+    moved_to: Pick | None = (
+        None  # by the rider, or the first device there was; until then the highlight is on the first row
+    )
 
     @property
     def picks(self) -> list[Pick]:
@@ -70,7 +72,9 @@ class DevicePicker:
         return replace(self, moved_to=picks[max(0, min(len(picks) - 1, self._index() + rows))])
 
     def showing(self, sections: Sequence[Section]) -> DevicePicker:
-        return replace(self, sections=sections)
+        """The highlight stays on its device. On a row without one, it goes to the first device to appear."""
+        on_a_device = self.moved_to is None and self.highlighted.device is not None
+        return replace(self, sections=sections, moved_to=self.highlighted if on_a_device else self.moved_to)
 
     def _index(self) -> int:
         """Told apart by address, as a device's name may come later."""

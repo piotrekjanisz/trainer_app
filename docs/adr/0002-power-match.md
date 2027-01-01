@@ -43,7 +43,7 @@ loops tend to fight each other, and the 1-2 s noise in power at the pedals would
   trainer's own power, shows the correction as a percentage (`+3.1%`), `Learning…` at first, and `Off` when it is off.
 - The logic is a pure module, `power_match.py` (samples and time in, trainer target out), kept apart from the
   Bluetooth and the screen so it can be tested on its own. The demo trainer's bias drifts over the first 15 minutes, so
-  `--demo --power` shows matching at work.
+  `--demo` shows matching at work.
 
 ## Consequences
 

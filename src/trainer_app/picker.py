@@ -1,6 +1,6 @@
 """The device picker's rows, for each kind of device: what a scan has seen, and the device in use or remembered.
 
-No Bluetooth or screen here.
+It only reads what a scan has seen: no scanning or screen here.
 """
 
 from collections.abc import Mapping, Sequence
