@@ -1,18 +1,23 @@
 # Class diagram
 
-- **UI**: the screen and its widgets, which draw the ride's view and pass on the rider's keys (`tui.py`)
+- **UI** (`gui/`): the window, which draws the ride's view and passes on the rider's keys and clicks (`window.py`,
+  `drawing.py`, `canvas.py`), and, pure, what the screen says, the strip, the dialogs and the device picker's rows
+  (`screen.py`, `strip.py`, `dialogs.py`, `picker.py`)
 - **RideWiring**: the one place that wires the rig, the trainer session and the ride control together, with the 1 s tick;
   no UI (`ride.py`)
-- **Core**: what the rider can ask for, which source each metric shows, power match, power zones, workouts and riding
-  them, riding as a whole (what the trainer is sent and the facts a front end shows), and the device picker's rows,
-  independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `power_zone.py`, `workout.py`,
-  `intervals_text.py`, `workout_ride.py`, `ride_control.py`, `picker.py`)
-- **DeviceConnection**: what each device is, the rig (the devices in use, swapped one pick at a time), which ones are
-  remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the FTMS,
-  Heart Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
-  `remembered.py`, `link.py`, `bluetooth.py`, `trainer.py`, `trainer_session.py`,
-  `sensors.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
-  library)
+- **Core**, independent of screen and Bluetooth:
+  - `riding/`: what the rider can ask for, which source each metric shows, power match, riding a workout, and riding as a
+    whole: what the trainer is sent and the facts a front end shows (`modes.py`, `capabilities.py`, `readings.py`,
+    `power_match.py`, `power_history.py`, `ride_clock.py`, `workout_ride.py`, `ride_control.py`)
+  - `workouts/`: the workout model, reading one, and power zones (`workout.py`, `intervals_text.py`, `power_zone.py`)
+- **DeviceConnection** (`devices/`): what each device is, the rig (the devices in use, swapped one pick at a time), which
+  ones are remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the
+  FTMS, Heart Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
+  `remembered.py`, `link.py`, `advertisement.py`, `bluetooth.py`, `trainer.py`, `trainer_session.py`, `sensors.py`,
+  `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak library)
+
+The folders depend on each other one way only: `gui/` on all the others, `devices/` on `riding/`, and `riding/` on
+`workouts/`.
 
 `Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
 notation. `stay_connected`, `sensors.session` and the sensors' `start_*` are functions, drawn as classes. `devices.py` holds one `Device` for
@@ -21,25 +26,67 @@ the trainer (`TRAINER`) and one `Sensor` per sensor (`SENSORS`); `DEVICES` has t
 ```mermaid
 classDiagram
     namespace UI {
-        class RideApp {
+        class RideWindow {
+            +run()
+            +dialog
+            +pressable
+            +full_screen
+            +notices()
             +ride_changed()
             +devices_changed()
             +tell(notice)
-            -paint()
         }
-        class DevicePane {
-            +show(statuses)
+        class Drawing {
+            +draw(surface, frame)
+            +pressable
+        }
+        class Frame {
+            +of(view, statuses, size, ...)$ Frame
+        }
+        class Canvas {
+            +text()
+            +number()
+            +box()
+            +dot()
+        }
+        class Screen {
+            +name
+            +devices
+            +left
+            +gauge
+            +right
+            +ridden
+            +how_to_go_on
+            +buttons
+            +steppers
+        }
+        class strip {
+            <<functions>>
+            span_s, top_w, power_lines
+        }
+        class TargetEntry {
+            +typing(text)
+            +erased()
+            +target()
         }
         class DevicePicker {
-            +show_rows()
+            +highlighted Pick
+            +moved(rows)
+            +showing(sections)
         }
-        class Metric {
-            +show(value)
-            +show_text(text)
+        class QuitQuestion
+        class Row {
+            +KnownDevice device
+            +str note
+            +chosen
         }
-        class TargetInput {
-            +ask(mode)
-            +target()
+        class Section {
+            +Source source
+            +label
+        }
+        class Pick {
+            +Source source
+            +KnownDevice device
         }
     }
     namespace RideWiring {
@@ -67,6 +114,18 @@ classDiagram
         }
     }
     namespace Core {
+        class Capabilities
+        class Rejected {
+            +reason
+        }
+        class PowerRange {
+            +clamp(watts)
+        }
+        class ResistanceRange {
+            +step_percent
+            +tenths_at(percent)
+            +percent_of(tenths)
+        }
         class RideControl {
             -Mode wanted
             -Mode confirmed
@@ -92,15 +151,18 @@ classDiagram
         }
         class View {
             +Mode wanted
-            +pending
-            +matched
             +shown
             +trainer_power_w
             +show_trainer_power
-            +power_graph
             +match
+            +elapsed_s
+            +stopped
+            +pedalling_starts_it
+            +target_w
+            +mean_power_w
+            +in_target
+            +power_history
             +workout
-            +workout_done
             +power_adjustable
             +resistance_adjustable
         }
@@ -109,14 +171,10 @@ classDiagram
             +duration_s
             +steps
             +step_index
-            +elapsed_s
             +interval_left_s
             +ending_soon
-            +paused
             +intensity_percent
-            +target_w
-            +target_percent_ftp
-            +in_target
+            +over
         }
         class StepView {
             +start_s
@@ -138,15 +196,6 @@ classDiagram
             +text
             +severity
         }
-        class Advertisement {
-            +str address
-            +str name
-            +int rssi
-        }
-        class Row {
-            +KnownDevice device
-            +str note
-        }
         class Mode {
             <<union>>
         }
@@ -167,24 +216,36 @@ classDiagram
         class Sample
         class PowerMatch {
             +on
-            +matched
             +record(at, mode, trainer, power_meter)
             +target(wanted, at) int
             +wanted_for(trainer_w) int
             +reading() Learning | Correction | None
             +toggle()
         }
+        class RideClock {
+            +record(at, cadence_rpm)
+            +toggle(at)
+            +elapsed_s(at)
+            +stopped(at)
+            +pedalling_starts_it(at)
+        }
+        class PowerHistory {
+            +points
+            +record(source, watts, at)
+            +mean_w(source, at)
+            +reach(elapsed_s, mean_w)
+        }
         class WorkoutRide {
             +intensity_percent
+            +resistance_percent
             +follows_erg
-            +record(at, shown)
             +nudge_intensity(up)
             +nudge_resistance(up, trainer_step_percent)
             +ride_resistance(percent)
             +follow_in_erg()
-            +toggle_pause(at)
-            +wanted(at) Mode | None
-            +view(at) WorkoutView | None
+            +target_w(elapsed_s)
+            +wanted(elapsed_s) Mode | None
+            +view(elapsed_s) WorkoutView
         }
         class Workout {
             +name
@@ -220,6 +281,11 @@ classDiagram
         }
     }
     namespace DeviceConnection {
+        class Advertisement {
+            +str address
+            +str name
+            +int rssi
+        }
         class Rig {
             +remembered(path, connect)$ Rig
             +fixed(connectors)$ Rig
@@ -277,18 +343,6 @@ classDiagram
         class Cadence {
             +update(crank, at) rpm
         }
-        class Capabilities
-        class Rejected {
-            +reason
-        }
-        class PowerRange {
-            +clamp(watts)
-        }
-        class ResistanceRange {
-            +step_percent
-            +tenths_at(percent)
-            +percent_of(tenths)
-        }
         class GattClient {
             <<protocol>>
             +name
@@ -316,27 +370,36 @@ classDiagram
         }
     }
 
-    RideApp *-- DevicePane
-    RideApp *-- "0..1" DevicePicker : while choosing
-    RideApp --> Ride : runs, paints, passes keys on
-    RideListener <|.. RideApp
+    RideWindow --> Ride : runs, looks at, passes keys on, chooses devices in
+    RideWindow *-- Drawing
+    RideWindow *-- "0..1" TargetEntry : dialog
+    RideWindow *-- "0..1" DevicePicker : dialog
+    RideWindow *-- "0..1" QuitQuestion : dialog
+    RideWindow ..> Notice : shows
+    RideWindow ..> Advertisement : seen by the scan
+    Drawing *-- Canvas
+    Drawing ..> Frame : draws
+    Drawing ..> strip
+    Frame *-- Screen
+    Frame --> View : for the strip
+    Screen ..> View : says
+    Screen ..> Status : says
+    DevicePicker o-- Section : from sections()
+    DevicePicker --> Pick : highlighted
+    Section *-- Row : one per device
+    RideListener <|.. RideWindow
     Ride ..> RideListener : tells
     Ride --> Rig : runs, as its listener and sessions
-    DevicePicker --> Ride : chooses in
     Rig --> KnownDevice : chosen, by Source
     Rig ..> RideControl : device_swapped
     Rig ..> stay_connected : one per device
     Rig --> Status : by Source
-    DevicePicker ..> Row : one per device, from section()
-    DevicePicker ..> Advertisement : seen by the scan
     Row --> "0..1" KnownDevice
-    RideApp *-- Metric
-    RideApp *-- TargetInput
     Ride *-- RideControl
-    RideApp ..> View : shows
-    RideApp ..> Notice : shows
     RideControl *-- Readings
     RideControl *-- PowerMatch
+    RideControl *-- RideClock
+    RideControl *-- PowerHistory
     RideControl *-- "0..1" WorkoutRide
     RideControl ..> Write : hands out, one at a time
     RideControl ..> View
@@ -347,7 +410,6 @@ classDiagram
     StepView --> "0..1" Zone
     WorkoutRide ..> WorkoutView : view
     WorkoutRide --> Workout : in watts
-    WorkoutRide ..> Sample : power and cadence shown
     WorkoutRide ..> Mode : wanted
     Workout o-- "1..*" RiddenStep : ridden
     Workout ..> Moment : at
@@ -363,8 +425,6 @@ classDiagram
     TrainerSession ..> Sample : Indoor Bike Data
     sensor_session ..> Sensor : starts
     sensor_session ..> GattClient : reads the battery
-    DevicePane ..> Status
-    DevicePane ..> Device : label
     Device <|-- Sensor
     Device ..> Demo : simulated
     Sensor ..> start_heart_rate : heart-rate strap

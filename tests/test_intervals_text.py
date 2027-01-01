@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from trainer_app.intervals_text import UnsupportedWorkout, parse, read
-from trainer_app.workout import FreeRide, PercentFtp, Ramp, Repeat, Steady, Watts, Workout
+from trainer_app.workouts.intervals_text import UnsupportedWorkout, parse, read
+from trainer_app.workouts.workout import FreeRide, PercentFtp, Ramp, Repeat, Steady, Watts, Workout
 
 
 def test_reads_a_steady_step_in_watts() -> None:

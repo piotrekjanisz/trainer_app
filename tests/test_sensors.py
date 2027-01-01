@@ -3,9 +3,9 @@ import asyncio
 import pytest
 from fakes import until
 
-from trainer_app import sensors, simulator
-from trainer_app.readings import Sample
-from trainer_app.simulator import SimulatedPowerMeter, SimulatedStrap
+from trainer_app.devices import sensors, simulator
+from trainer_app.devices.simulator import SimulatedPowerMeter, SimulatedStrap
+from trainer_app.riding.readings import Sample
 
 
 async def test_a_strap_passes_on_each_heart_rate_and_its_battery_is_shown() -> None:
@@ -45,5 +45,5 @@ async def test_a_power_meter_passes_on_power_and_cadence_timed_by_the_clock_it_i
     assert samples == [
         Sample(power_w=231, cadence_rpm=None),  # two crank events are needed for a cadence
         Sample(power_w=231, cadence_rpm=60),
-        Sample(power_w=231, cadence_rpm=0),
+        Sample(power_w=231, cadence_rpm=0, cadence_age_s=4),
     ]

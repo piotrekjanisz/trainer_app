@@ -1,4 +1,4 @@
-from trainer_app import cps
+from trainer_app.devices import cps
 
 
 def test_power_without_optional_fields() -> None:
@@ -33,3 +33,12 @@ def test_repeated_crank_data_keeps_the_cadence_then_means_stopped_after_3_s() ->
     cadence.update(cps.Crank(revolutions=45, time_1024=4096), at=12.0)
     assert cadence.update(cps.Crank(revolutions=45, time_1024=4096), at=14.9) == 90
     assert cadence.update(cps.Crank(revolutions=45, time_1024=4096), at=15.1) == 0
+
+
+def test_the_age_of_the_cadence_is_the_time_since_the_last_crank_turn() -> None:
+    cadence = cps.Cadence()
+    cadence.update(cps.Crank(revolutions=42, time_1024=2048), at=10.0)
+    cadence.update(cps.Crank(revolutions=45, time_1024=4096), at=12.0)
+    assert cadence.age_s(12.0) == 0
+    cadence.update(cps.Crank(revolutions=45, time_1024=4096), at=14.5)
+    assert cadence.age_s(14.5) == 2.5

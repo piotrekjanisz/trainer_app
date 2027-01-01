@@ -10,7 +10,7 @@ from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 from bleak.exc import BleakDeviceNotFoundError
 
-from trainer_app.picker import Advertisement
+from trainer_app.devices.advertisement import Advertisement
 
 BATTERY_LEVEL = "00002a19-0000-1000-8000-00805f9b34fb"  # the Battery Service's, which sensors may offer
 

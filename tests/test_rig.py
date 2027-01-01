@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 from fakes import Nearby, meter_ad, strap_ad, trainer_ad, until
 
-from trainer_app import remembered, rig
-from trainer_app.bluetooth import GattClient
-from trainer_app.link import Connected, Looking, Retrying, Session, Status
-from trainer_app.readings import Source
-from trainer_app.remembered import KnownDevice
-from trainer_app.rig import Rig
-from trainer_app.simulator import Demo
+from trainer_app.devices import remembered, rig
+from trainer_app.devices.bluetooth import GattClient
+from trainer_app.devices.link import Connected, Looking, Retrying, Session, Status
+from trainer_app.devices.remembered import KnownDevice
+from trainer_app.devices.rig import Rig
+from trainer_app.devices.simulator import Demo
+from trainer_app.riding.readings import Source
 
 TRAINER, STRAP, METER = Source.TRAINER, Source.HEART_RATE_STRAP, Source.POWER_METER
 SUITO = KnownDevice("AA:01", "SUITO 123")
@@ -21,7 +21,7 @@ SUITO = KnownDevice("AA:01", "SUITO 123")
 class Ride:
     """Stands in for the ride: records, in order, the sessions it runs, the swaps it is told of and the statuses shown.
 
-    The statuses are the rig's, each time it says it changed, as the Devices pane would show them.
+    The statuses are the rig's, each time it says it changed, as the screen would show them.
     """
 
     def __init__(self, rig: Rig) -> None:

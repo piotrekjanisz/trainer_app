@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from trainer_app.readings import Source
-from trainer_app.remembered import KnownDevice, load, save, state_path
+from trainer_app.devices.remembered import KnownDevice, load, save, state_path
+from trainer_app.riding.readings import Source
 
 
 def test_the_devices_file_is_under_xdg_state_home_when_it_is_set() -> None:

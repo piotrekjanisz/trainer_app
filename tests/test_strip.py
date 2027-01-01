@@ -1,0 +1,44 @@
+import pytest
+
+from trainer_app.gui.strip import power_lines, span_s, top_w
+from trainer_app.riding.workout_ride import WorkoutRide
+from trainer_app.workouts.workout import FreeRide, Steady, Watts, Workout
+
+HOUR = 3600
+
+
+@pytest.mark.parametrize(
+    ("elapsed_s", "minutes"),
+    [(0, 10), (599.9, 10), (600, 15), (899, 15), (900, 20), (2 * HOUR, 125)],
+)
+def test_without_a_workout_the_strip_is_10_minutes_and_grows_by_5_when_the_clock_reaches_its_end(
+    elapsed_s: float, minutes: int
+) -> None:
+    assert span_s(elapsed_s, None) == minutes * 60
+
+
+@pytest.mark.parametrize(("elapsed_s", "minutes"), [(0, 50), (2999, 50), (3000, 55), (3299, 55), (3300, 60)])
+def test_a_workout_fills_the_strip_and_each_extension_adds_5_minutes(elapsed_s: float, minutes: int) -> None:
+    workout = WorkoutRide(Workout("W", (Steady(3000, Watts(200)),))).view(elapsed_s)
+    assert span_s(elapsed_s, workout) == minutes * 60
+
+
+def test_with_fewer_seconds_than_pixels_the_line_has_a_point_at_each_second() -> None:
+    assert power_lines((100, 150, 200), span_s=6, width_px=60) == [[(0, 100), (10, 150), (20, 200)]]
+
+
+def test_with_more_seconds_than_pixels_the_line_has_one_averaged_point_a_pixel() -> None:
+    assert power_lines((100, 200, 300, 500, 50), span_s=8, width_px=4) == [[(0, 150), (1, 400), (2, 50)]]
+
+
+def test_the_line_breaks_where_no_power_came_in() -> None:
+    history = (100, 100, None, None, 200, None, 300, 300)
+    assert power_lines(history, span_s=8, width_px=8) == [[(0, 100), (1, 100)], [(4, 200)], [(6, 300), (7, 300)]]
+    assert power_lines(history, span_s=8, width_px=4) == [[(0, 100)], [(2, 200), (3, 300)]]
+
+
+def test_the_highest_target_and_the_highest_power_both_fit() -> None:
+    workout = WorkoutRide(Workout("W", (Steady(60, Watts(200)), FreeRide(60)))).view(0)
+    assert top_w((), None) == 100
+    assert top_w((), workout) == 200
+    assert top_w((150, None, 320), workout) == 320

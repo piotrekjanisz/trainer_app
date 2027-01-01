@@ -1,8 +1,8 @@
 import pytest
 
-from trainer_app.modes import Erg, Resistance
-from trainer_app.power_match import Correction, Learning, Level, PowerMatch
-from trainer_app.readings import Sample
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.power_match import Correction, Learning, Level, PowerMatch
+from trainer_app.riding.readings import Sample
 
 
 def _ride(
@@ -97,15 +97,10 @@ def test_beyond_15_percent_it_stops_following_until_the_power_meter_is_back_insi
     assert abs(recovered[-1] - 190) < 2
 
 
-def test_while_the_power_meter_is_away_it_keeps_the_corrected_target_but_is_not_matched() -> None:
+def test_while_the_power_meter_is_away_it_keeps_the_corrected_target() -> None:
     match = PowerMatch()
-    assert not match.matched  # still learning
     _ride(match, 0, 99, Erg(200), trainer_w=200, meter_w=210)
-    assert match.matched
     assert set(_ride(match, 100, 399, Erg(200), trainer_w=200, meter_w=None)) == {190}
-    assert not match.matched
-    _ride(match, 400, 401, Erg(200), trainer_w=200, meter_w=210)
-    assert match.matched
 
 
 def test_the_ratio_carries_over_to_a_new_wanted_watts() -> None:
@@ -146,10 +141,3 @@ def test_coming_back_to_erg_at_the_same_watts_waits_10_s_before_learning(away: t
     assert match.reading() == Learning()  # 30 more usable seconds only come at 101 s
     _ride(match, 96, 105, Erg(200), trainer_w=200, meter_w=210)
     assert match.reading() == Correction(5.0, Level.OK)
-
-
-def test_the_match_reading_shows_nothing_while_the_power_meter_is_away() -> None:
-    match = PowerMatch()
-    _ride(match, 0, 99, Erg(200), trainer_w=200, meter_w=210)
-    _ride(match, 100, 101, Erg(200), trainer_w=200, meter_w=None)
-    assert match.reading() is None

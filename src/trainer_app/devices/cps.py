@@ -45,6 +45,10 @@ class Cadence:
         self._last_at = 0.0
         self._rpm: float | None = None
 
+    def age_s(self, at: float) -> float:
+        """How long before `at` the crank last turned, as far as the data has told."""
+        return at - self._last_at
+
     def update(self, crank: Crank, at: float) -> float | None:
         """`at` is when the data arrived, in seconds. None until there are two events to compare."""
         last = self._last

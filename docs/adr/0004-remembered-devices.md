@@ -25,7 +25,7 @@ found" can pick a neighbour's trainer or a training partner's strap.
   riders' straps may share one) and some devices advertise none. On macOS the address is CoreBluetooth's per-machine
   UUID, which is stable on that machine, which is all a state file on that machine needs.
 - **No fallback to "any device of that kind"** once one is remembered. A remembered device that is not around is
-  retried, as any dropped device is, with its status in the Devices pane. Silently connecting to another trainer
+  retried, as any dropped device is, with its status on screen. Silently connecting to another trainer
   nearby would give control of someone else's trainer, and the picker does not open by itself for a missing device
   either: the rider may just not have woken it yet.
 - **`--demo` never reads or writes the file**, and has no picker: it always uses the simulated trainer, strap and

@@ -1,6 +1,6 @@
 import pytest
 
-from trainer_app.power_zone import Zone
+from trainer_app.workouts.power_zone import Zone
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""Using a sensor: its data as samples, and its battery for the Devices pane."""
+"""Using a sensor: its data as samples, and its battery for the screen."""
 
 import asyncio
 import time
@@ -7,10 +7,10 @@ from collections.abc import Awaitable, Callable
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
-from trainer_app import cps, hrs
-from trainer_app.bluetooth import BATTERY_LEVEL, GattClient
-from trainer_app.link import Session
-from trainer_app.readings import Sample
+from trainer_app.devices import cps, hrs
+from trainer_app.devices.bluetooth import BATTERY_LEVEL, GattClient
+from trainer_app.devices.link import Session
+from trainer_app.riding.readings import Sample
 
 # Starts passing on a sensor's data as samples; the clock is for data timed on arrival.
 Start = Callable[[GattClient, Callable[[Sample], None], Callable[[], float]], Awaitable[None]]
@@ -29,8 +29,12 @@ async def start_power_meter(client: GattClient, on_sample: Callable[[Sample], No
 
     def __on_measurement(_: BleakGATTCharacteristic, data: bytearray) -> None:
         measurement = cps.parse_measurement(bytes(data))
-        rpm = None if measurement.crank is None else cadence.update(measurement.crank, now())
-        on_sample(Sample(power_w=measurement.power_w, cadence_rpm=rpm))
+        if measurement.crank is None:
+            on_sample(Sample(power_w=measurement.power_w))
+            return
+        at = now()
+        rpm = cadence.update(measurement.crank, at)
+        on_sample(Sample(power_w=measurement.power_w, cadence_rpm=rpm, cadence_age_s=cadence.age_s(at)))
 
     await client.start_notify(cps.CYCLING_POWER_MEASUREMENT, __on_measurement)
 

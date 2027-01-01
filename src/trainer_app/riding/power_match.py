@@ -7,8 +7,8 @@ from collections import deque
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from trainer_app.modes import Erg, Mode
-from trainer_app.readings import Sample
+from trainer_app.riding.modes import Erg, Mode
+from trainer_app.riding.readings import Sample
 
 FIRST_ESTIMATE_AFTER_S = 60.0
 WINDOW_S = 180.0
@@ -99,14 +99,9 @@ class PowerMatch:
         """The wanted watts a trainer target stands for: the other way round from `target`."""
         return round(trainer_w * self._applied_ratio) if self.on else trainer_w
 
-    @property
-    def matched(self) -> bool:
-        """Whether the trainer is following the power meter right now."""
-        return self.on and self._meter_sending and self._learned_ratio is not None and not self._beyond_limit()
-
     def reading(self) -> Learning | Correction | None:
-        """What the MATCH metric shows; None while switched off or while the power meter is away."""
-        if not self.on or not self._meter_sending:
+        """What the correction reads; None while switched off."""
+        if not self.on:
             return None
         if self._window_ratio is None:
             return Learning()

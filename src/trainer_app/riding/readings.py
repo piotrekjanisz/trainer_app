@@ -19,8 +19,8 @@ class Sample:
 
     power_w: float | None = None
     cadence_rpm: float | None = None
-    speed_kmh: float | None = None
     heart_rate_bpm: float | None = None
+    cadence_age_s: float = 0.0  # how long before it the crank last turned: a power meter keeps sending its last cadence
 
 
 class Readings:
@@ -37,18 +37,21 @@ class Readings:
         """Each field from the first of its sources, preferred first, that sent it recently."""
         fresh = self._fresh(at)
 
-        def __first(field: Callable[[Sample], float | None], *sources: Source) -> float | None:
+        def __first[T](field: Callable[[Sample], T | None], *sources: Source) -> T | None:
             for source in sources:
                 value = field(fresh.get(source, Sample()))
                 if value is not None:
                     return value
             return None
 
+        cadence = __first(
+            lambda sample: None if sample.cadence_rpm is None else sample, Source.POWER_METER, Source.TRAINER
+        )
         return Sample(
             power_w=__first(lambda sample: sample.power_w, Source.POWER_METER, Source.TRAINER),
-            cadence_rpm=__first(lambda sample: sample.cadence_rpm, Source.POWER_METER, Source.TRAINER),
-            speed_kmh=__first(lambda sample: sample.speed_kmh, Source.TRAINER),
+            cadence_rpm=None if cadence is None else cadence.cadence_rpm,
             heart_rate_bpm=__first(lambda sample: sample.heart_rate_bpm, Source.HEART_RATE_STRAP, Source.TRAINER),
+            cadence_age_s=0.0 if cadence is None else cadence.cadence_age_s,
         )
 
     def latest(self, source: Source, at: float) -> Sample:

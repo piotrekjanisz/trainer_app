@@ -11,9 +11,9 @@ from typing import cast
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
-from trainer_app import cps, ftms, hrs
-from trainer_app.bluetooth import BATTERY_LEVEL, GattClient, NotifyCallback
-from trainer_app.modes import Erg, Mode, Resistance
+from trainer_app.devices import cps, ftms, hrs
+from trainer_app.devices.bluetooth import BATTERY_LEVEL, GattClient, NotifyCallback
+from trainer_app.riding.modes import Erg, Mode, Resistance
 
 DATA_PERIOD_S = 0.5
 MAX_RESISTANCE_TENTHS = 200
@@ -28,7 +28,7 @@ _CHARACTERISTICS = {
     ftms.SUPPORTED_RESISTANCE_RANGE: struct.pack("<hhH", 0, MAX_RESISTANCE_TENTHS, 1),
     ftms.SUPPORTED_POWER_RANGE: struct.pack("<hhH", 0, MAX_POWER_W, 1),
 }
-_RESISTANCE_RANGE = ftms.ResistanceRange.parse(_CHARACTERISTICS[ftms.SUPPORTED_RESISTANCE_RANGE])
+_RESISTANCE_RANGE = ftms.parse_resistance_range(_CHARACTERISTICS[ftms.SUPPORTED_RESISTANCE_RANGE])
 # Speed (present when bit 0 is clear), cadence, power and heart rate.
 _DATA_FLAGS = 1 << 2 | 1 << 6 | 1 << 9
 

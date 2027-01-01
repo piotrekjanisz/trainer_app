@@ -1,4 +1,4 @@
-from trainer_app import hrs
+from trainer_app.devices import hrs
 
 
 def test_heart_rate_in_one_byte() -> None:

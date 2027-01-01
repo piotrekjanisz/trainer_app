@@ -6,15 +6,15 @@ from pathlib import Path
 import pytest
 from fakes import Nearby, PowerMeterRecorder, Recorder, StrapRecorder, trainer_ad, until
 
-from trainer_app import remembered, rig, simulator
-from trainer_app.link import Connected
-from trainer_app.modes import Erg, Resistance
-from trainer_app.readings import Source
-from trainer_app.remembered import KnownDevice
+from trainer_app.devices import remembered, rig, simulator
+from trainer_app.devices.link import Connected
+from trainer_app.devices.remembered import KnownDevice
+from trainer_app.devices.rig import Rig
 from trainer_app.ride import Ride
-from trainer_app.ride_control import NO_ERG_WORKOUT, Notice
-from trainer_app.rig import Rig
-from trainer_app.workout import Steady, Watts, Workout
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.readings import Source
+from trainer_app.riding.ride_control import NO_ERG_WORKOUT, Notice
+from trainer_app.workouts.workout import Steady, Watts, Workout
 
 TRAINER = Source.TRAINER
 

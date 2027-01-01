@@ -1,6 +1,6 @@
 # trainer_app
 
-Ride any Bluetooth FTMS smart trainer from the terminal in two modes:
+Ride any Bluetooth FTMS smart trainer in two modes:
 
 - **ERG**: the trainer holds a target power whatever your cadence or gear.
 - **Resistance**: a fixed brake level, given as 0-100% of the range the trainer reports.
@@ -20,13 +20,13 @@ uv run trainer_app --workout threshold.txt  # ride a workout (see Workouts below
 The first time, the app opens the **device picker**: one section each for the trainer, a heart-rate strap and a power
 meter, filled live with the devices nearby that advertise that kind (name and signal strength). A device advertising
 two kinds, such as a trainer that also broadcasts heart rate, is listed in both. Up and down move, Enter picks the
-highlighted device for its kind (the picker stays open for the other kinds), and Esc closes it. Sensors are optional:
+highlighted device for its kind, as does a click (the picker stays open for the other kinds), and Esc closes it. Sensors are optional:
 their **None** row means none of that kind. Only the trainer is needed to ride; with Esc and no trainer picked, the
-Devices pane reads `not chosen, press d`.
+top of the screen reads `Not chosen`.
 
 The app remembers what you pick, by Bluetooth address, and connects to it at every start without asking. A remembered
-device that is not around is retried until it shows up, with its status in the Devices pane; the app never takes
-another device of the same kind instead. Press `d` at any time, mid-ride included, to change devices: the ride carries
+device that is not around is retried until it shows up, with its status at the top of the screen; the app never takes
+another device of the same kind instead. Press `d`, or the devices at the top, at any time, mid-ride included, to change devices: the ride carries
 on behind the picker, the trainer keeps its target, and the new device takes over without a restart (a new trainer is
 sent your current target). Choosing **None** disconnects a sensor and forgets it. The scan only runs while the picker
 is open, and devices in use usually stop advertising, so the one in use (or remembered) is always the first row of its
@@ -40,16 +40,15 @@ or writes it, and has no picker.
 A heart-rate strap's reading replaces the trainer's. If the strap sends nothing for 3 s, the app shows the trainer's
 heart rate again while it reconnects; the trainer keeps holding your target either way.
 
-A power meter works the same way for power and cadence: POWER shows its watts, with the trainer's own beside it as
-TRAINER W, and CADENCE comes from its crank data (or the trainer's, if it sends none).
+A power meter works the same way for power and cadence: the gauge shows its watts, with the trainer's own under it, and
+the cadence comes from its crank data (or the trainer's, if it sends none).
 
 With a power meter sending, ERG holds your watts as the power meter reads them (power match). The app learns how far
 the two read apart (power meter W ÷ trainer W over the last 3 minutes of steady riding at 40 rpm or more) and sends the
 trainer the wanted watts corrected by that ratio. For the first minute of a ride ERG holds the trainer's watts, then
-the correction is applied; after that it follows drift as the trainer warms up, by at most 1% every 30 s. The Target
-line reads `ERG 250 W · matched` while it is at work. MATCH, next to TRAINER W, shows the correction (`+3.1%`, or `…`
-while learning): in warning colour from 10% apart, and in error colour with `!` beyond 15%, when the app stops
-following the power meter until it reads within 15% again. If the power meter drops out, the trainer keeps its last
+the correction is applied; after that it follows drift as the trainer warms up, by at most 1% every 30 s. Match,
+at the foot of the gauge, shows the correction (`+3.1%`, `Learning…`, or `Off`): with a warning from 10% apart, and an
+error beyond 15%, when the app stops following the power meter until it reads within 15% again. If the power meter drops out, the trainer keeps its last
 corrected target. Each ride starts learning afresh, and so does picking another trainer or power meter. In the demo, the trainer drifts from 2% to 6% above the power meter
 over the first 15 minutes.
 
@@ -75,21 +74,36 @@ Python instead, running `uv tool install <\\wsl.localhost path to this directory
 
 Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to one app at a time.
 
+### The screen
+
+The gauge shows your power against the target, which is always at twelve o'clock: the needle, its colour and the words
+(`On target`, `12 W under`) follow the last 3 s, and the large digits the latest reading. The green band between the two lines is ±5%, and the
+ends of the arc are 40% off. On the right are cadence and heart rate; at the top each device, with its battery
+when it reports one, or why it dropped. If the trainer drops, the app reconnects and restores your target.
+
+The strip along the bottom is the whole ride: the power ridden, over the workout's steps in the colours of their power
+zones (which need your FTP). Without a workout it starts 10 minutes wide. It grows by 5 minutes each time you reach its
+end.
+
+The clock starts on your first pedal stroke. It stops by itself 3 s after your cadence drops under 20 rpm, and goes on
+when you pedal. `space` pauses it: press it again to go on, or stop pedalling for 3 s and start again. It also resumes a
+clock that stopped by itself. While the clock is stopped, a bright label under the time says how to go on. The trainer keeps its target meanwhile.
+
 | Key | |
 |---|---|
 | `e` | ERG: type the watts, Enter |
 | `r` | resistance: type the percentage of the trainer's range, Enter |
 | left / right | power: +-5 W in ERG |
 | up / down | resistance: +-1% in resistance mode (or one trainer level, if that is coarser) |
+| `space` | pause or resume the clock |
 | `m` | power match off (ERG holds the trainer's watts) or back on; it keeps learning while off |
-| `d` | the device picker (see [Choosing devices](#choosing-devices)); the ride's keys do nothing while it is open |
-| `q` | disconnect and quit |
+| `d` | the device picker (see [Choosing devices](#choosing-devices)) |
+| `f` | full screen |
+| Esc | close a dialog, or else leave full screen |
+| `q` | disconnect and quit; asks first while a started workout has steps left |
 
-Without a workout, left and right only work in ERG and up and down only in resistance mode. The footer
-shows the pair that works right now, and neither until you pick a mode.
-
-The Devices pane shows each device and where its connection stands, with the strap's battery level when it reports
-one. If the trainer drops, the app reconnects and restores your target.
+Each has a button too, except for `d` (press the devices), Esc and `q` (close the window). The arrows show
+only while they have something to change. The ride's keys do nothing while a dialog is open.
 
 ## Workouts
 
@@ -122,30 +136,22 @@ through power match like any other, and ramps move the target about once a secon
 trainer in resistance mode at your last resistance (0% if you set none), and goes back to ERG after it. A trainer
 that takes no power targets rides the whole workout in resistance mode, with a notice saying so.
 
-The **workout clock** starts on your first pedal stroke. It pauses by itself 3 s after your cadence drops under
-20 rpm, and runs again when you pedal. `space` pauses it until you press `space` again (pedalling does not resume
-it), and also resumes a clock that paused by itself. The trainer keeps its target while the clock is paused.
-
 | Key, during a workout | |
 |---|---|
 | left / right | intensity +-1% (50-150%, 100% at every start), which scales every target: also in resistance mode, and in a `freeride` step for the steps to come |
 | up / down | in resistance mode or a `freeride` step: resistance, as without a workout |
 | `r` | resistance mode: type the percentage; the workout keeps running and shows its target as guidance |
 | `e` | back to ERG at the workout's target (nothing to type) |
-| `space` | pause or resume the workout clock |
-| `m`, `d`, `q` | as without a workout |
+| `space`, `m`, `d`, `f`, `q` | as without a workout |
 
 There is no key to skip a step: it is too easy to press by mistake.
 
-Under the metrics, two large clocks: INTERVAL LEFT counts down the current step, and takes the warning colour in its last 10 s so
-the next step does not catch you out; ELAPSED counts the workout clock up, with the workout's total in its label. The
-Target line becomes the workout line, for example `Main set 2/4 · 262 W (105%) · next 3:00 at 138 W` (the % FTP is
-shown when your FTP is set), with ` · resistance 40%` added in resistance mode. Under it: `paused` while the clock is
-paused, and the intensity when it is not 100%. TARGET W, next to POWER, is the current target, in green while you are
-in target: the last 3 s of the power shown average within 5% of it.
+On the left are the current step, the time left in it (in the warning colour in its last 10 s, so that the next step
+does not catch you out), and the next step.
 
-At the end the trainer keeps the last target, the line reads `Workout done`, and you are back in manual control:
-left and right are +-5 W in ERG again. The ride is not recorded.
+When the workout runs out, the app adds a 5-minute **Extension**, and another each time one runs out. You ride it at
+your last resistance (0% if you set none), in manual control: up and down change the resistance, and `e` asks for watts,
+which left and right then change by 5 W and which hold across later Extensions. The ride is not recorded.
 
 ## Develop
 
@@ -153,19 +159,31 @@ left and right are +-5 W in ERG again. The ride is not recorded.
 uv run pytest && uv run mypy src tests && uv run ruff check src tests
 ```
 
-`ftms.py` and `hrs.py` are the protocols (pure, tested), `bluetooth.py` finds and connects to any Bluetooth LE device,
-`trainer.py` sends a connected trainer its targets, `trainer_session.py` keeps it at the ride's wanted target across
-connections (tested), `sensors.py` turns a connected sensor's data into samples and reads its battery (tested),
-`link.py` keeps each device connected, `devices.py`
-describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to start it),
-`config.py` finds and reads the config file (pure, tested), `remembered.py` finds, reads and writes the remembered
-devices (tested), `picker.py` works out the device picker's rows from a scan (pure, tested), `readings.py` picks which source each metric shows, `power_match.py` works out the corrected ERG target from the
-trainer's and the power meter's power (pure, tested), `workout.py` is the workout model and where the rider is in it at
-any time, `intervals_text.py` reads intervals.icu's workout text into it, `workout_ride.py` rides one: the workout clock,
-intensity and what the trainer should be doing (all three pure, tested), `power_zone.py` puts watts in a power zone
-(pure, tested), `ride_control.py` brings these together into what the trainer is sent and the facts a front end shows,
-from the rider's keys, samples and time (pure, tested), `tui.py` is the [Textual](https://textual.textualize.io/) app,
-which puts `ride_control.py`'s view in words and on screen,
-and `simulator.py` holds the pretend devices behind `--demo`.
+`devices/` is everything that talks to a device. `ftms.py`, `hrs.py` and `cps.py` are the protocols (pure, tested),
+`bluetooth.py` finds and connects to any Bluetooth LE device, and `advertisement.py` is what it sees in a scan. `trainer.py` sends a connected trainer its targets,
+`trainer_session.py` keeps it at the ride's wanted target across connections (tested), `sensors.py` turns a connected
+sensor's data into samples and reads its battery (tested), and `link.py` keeps each device connected. `devices.py`
+describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to start it), `rig.py` has
+the devices in use (tested), `remembered.py` finds, reads and writes the remembered ones (tested), and `simulator.py`
+holds the pretend ones behind `--demo`.
+
+`riding/` is what the trainer should be doing, all of it pure and tested. `modes.py` is what the rider can ask of the
+trainer, `capabilities.py` what the trainer can do, and `readings.py` picks which source each metric shows.
+`power_match.py` works out the corrected ERG target from the trainer's and the power meter's power. `ride_clock.py` is
+the workout clock, `power_history.py` the 3 s mean of the power and its history, and `workout_ride.py` rides a workout:
+the intensity and its targets. `ride_control.py` brings these together into what the trainer is sent and the facts a
+front end shows, from the rider's keys, samples and time.
+
+`workouts/` is pure and tested too: `workout.py` is the workout model and where the rider is in it at any time,
+`intervals_text.py` reads intervals.icu's workout text into it, and `power_zone.py` puts watts in a power zone.
+
+The window is in `gui/`. `screen.py` puts the facts in words, colour roles and buttons, `strip.py` works out the strip,
+`dialogs.py` what the dialogs hold, and `picker.py` the device picker's rows from a scan (all four pure, tested).
+`drawing.py` places it all in the window with `canvas.py`'s text and shapes, and `window.py` is the
+[pygame-ce](https://pyga.me/) window: the frames, the keys and the clicks (tested with real events in a hidden window).
+
+Beside the folders, `cli.py` starts the app, `config.py` finds and reads the config file (pure, tested), and `ride.py`
+runs a ride: the devices, and `ride_control.py` once a second (tested).
+
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".

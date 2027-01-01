@@ -1,5 +1,5 @@
-from trainer_app.ftms import ResistanceRange
-from trainer_app.modes import Erg, Resistance, nudged_erg, nudged_resistance
+from trainer_app.riding.capabilities import ResistanceRange
+from trainer_app.riding.modes import Erg, Resistance, nudged_erg, nudged_resistance
 
 
 def test_nudge_moves_the_current_target() -> None:

@@ -4,12 +4,12 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
-from trainer_app import cps, ftms, hrs
-from trainer_app.bluetooth import Connector, DeviceNotFound, GattClient
-from trainer_app.modes import Mode
-from trainer_app.picker import Advertisement
-from trainer_app.readings import Source
-from trainer_app.simulator import SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
+from trainer_app.devices import cps, ftms, hrs
+from trainer_app.devices.advertisement import Advertisement
+from trainer_app.devices.bluetooth import Connector, DeviceNotFound, GattClient
+from trainer_app.devices.simulator import SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
+from trainer_app.riding.modes import Mode
+from trainer_app.riding.readings import Source
 
 
 class Nearby:

@@ -1,21 +1,23 @@
-"""Ride an FTMS trainer in ERG or resistance mode from the terminal."""
+"""Ride an FTMS trainer in ERG or resistance mode."""
 
 import argparse
+import asyncio
 import os
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 
-from trainer_app import intervals_text
-from trainer_app.bluetooth import Connector, connect_bluetooth, scan
 from trainer_app.config import ConfigError, config_path, read_settings
-from trainer_app.devices import DEVICES
-from trainer_app.readings import Source
-from trainer_app.remembered import state_path
+from trainer_app.devices.bluetooth import Connector, connect_bluetooth, scan
+from trainer_app.devices.devices import DEVICES
+from trainer_app.devices.remembered import state_path
+from trainer_app.devices.rig import Rig
+from trainer_app.devices.simulator import Demo
+from trainer_app.gui.window import RideWindow
 from trainer_app.ride import Ride
-from trainer_app.rig import Rig
-from trainer_app.simulator import Demo
-from trainer_app.tui import RideApp
-from trainer_app.workout import Workout
+from trainer_app.riding.readings import Source
+from trainer_app.workouts import intervals_text
+from trainer_app.workouts.workout import Workout
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -62,12 +64,14 @@ def main() -> None:
         raise SystemExit(error) from None
     path = wanted_workout()
     workout = None if path is None else load_workout(path, settings.ftp)
-    demo = _arguments(None).demo  # never reads or writes the remembered devices
-    if demo:
-        RideApp(Ride(Rig.fixed(demo_connectors()), workout, settings.ftp)).run()
+    arguments = _arguments(None)
+    if arguments.demo:  # never reads or writes the remembered devices
+        rig = Rig.fixed(demo_connectors())
     else:
         rig = Rig.remembered(state_path(os.environ, windows), _bluetooth_connector)
-        RideApp(Ride(rig, workout, settings.ftp), scan).run()
+    ride = Ride(rig, workout, settings.ftp)
+    with suppress(KeyboardInterrupt):  # Ctrl+C in the terminal quits, once the devices are disconnected
+        asyncio.run(RideWindow(ride, scan, settings.ftp).run())
 
 
 if __name__ == "__main__":
