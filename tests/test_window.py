@@ -26,6 +26,7 @@ from trainer_app.ride import Ride
 from trainer_app.riding.modes import Erg, Resistance
 from trainer_app.riding.readings import Source
 from trainer_app.riding.ride_control import NO_ERG_WORKOUT, Notice
+from trainer_app.riding.scaled_workout import ScaledWorkout
 from trainer_app.workouts.workout import FreeRide, Steady, Watts, Workout
 
 STEADY = Workout("W", (Steady(600, Watts(200)),))
@@ -42,7 +43,8 @@ def _no_display(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 @asynccontextmanager
 async def _open(trainer: Recorder, workout: Workout | None = STEADY) -> AsyncIterator[RideWindow]:
     """The window with the trainer connected and drawn."""
-    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}), workout, tick_s=0.05)
+    scaled = None if workout is None else ScaledWorkout(workout)
+    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}), scaled, tick_s=0.05)
     window = RideWindow(ride, hidden=True)
     running = asyncio.create_task(window.run())
     try:

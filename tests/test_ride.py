@@ -14,6 +14,7 @@ from trainer_app.ride import Ride
 from trainer_app.riding.modes import Erg, Resistance
 from trainer_app.riding.readings import Source
 from trainer_app.riding.ride_control import NO_ERG_WORKOUT, Notice
+from trainer_app.riding.scaled_workout import ScaledWorkout
 from trainer_app.workouts.workout import Steady, Watts, Workout
 
 TRAINER = Source.TRAINER
@@ -77,7 +78,7 @@ async def test_changing_the_power_or_the_resistance_reaches_the_trainer() -> Non
 async def test_the_ride_ticks_a_workout_on_to_its_next_target(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.05)  # the first pedal stroke starts the workout clock
     trainer = Recorder()
-    workout = Workout("W", (Steady(1, Watts(200)), Steady(60, Watts(300))))
+    workout = ScaledWorkout(Workout("W", (Steady(1, Watts(200)), Steady(60, Watts(300)))))
     ride = Ride(Rig.fixed({TRAINER: trainer.connect}), workout, tick_s=0.05)
     async with _riding(ride) as listener:
         await until(lambda: trainer.received == [Erg(200), Erg(300)])
@@ -139,7 +140,7 @@ async def test_cancelling_the_ride_disconnects_every_device() -> None:
 
 async def test_a_trainer_without_erg_in_a_workout_tells_the_rider_it_rides_in_resistance_mode() -> None:
     trainer = Recorder(erg=False)
-    ride = Ride(Rig.fixed({TRAINER: trainer.connect}), Workout("W", (Steady(60, Watts(200)),)))
+    ride = Ride(Rig.fixed({TRAINER: trainer.connect}), ScaledWorkout(Workout("W", (Steady(60, Watts(200)),))))
     async with _riding(ride) as listener:
         await until(lambda: listener.notices != [])
         assert listener.notices == [Notice(NO_ERG_WORKOUT, "warning")]

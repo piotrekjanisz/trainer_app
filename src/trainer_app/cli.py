@@ -16,6 +16,7 @@ from trainer_app.devices.simulator import Demo
 from trainer_app.gui.window import RideWindow
 from trainer_app.ride import Ride
 from trainer_app.riding.readings import Source
+from trainer_app.riding.scaled_workout import ScaledWorkout
 from trainer_app.workouts import intervals_text
 from trainer_app.workouts.workout import Workout
 
@@ -63,13 +64,13 @@ def main() -> None:
     except ConfigError as error:
         raise SystemExit(error) from None
     path = wanted_workout()
-    workout = None if path is None else load_workout(path, settings.ftp)
+    workout = None if path is None else ScaledWorkout(load_workout(path, settings.ftp), settings.ftp)
     arguments = _arguments(None)
     if arguments.demo:  # never reads or writes the remembered devices
         rig = Rig.fixed(demo_connectors())
     else:
         rig = Rig.remembered(state_path(os.environ, windows), _bluetooth_connector)
-    ride = Ride(rig, workout, settings.ftp)
+    ride = Ride(rig, workout)
     with suppress(KeyboardInterrupt):  # Ctrl+C in the terminal quits, once the devices are disconnected
         asyncio.run(RideWindow(ride, scan, settings.ftp).run())
 

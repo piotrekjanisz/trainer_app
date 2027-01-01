@@ -1,7 +1,7 @@
 import pytest
 
 from trainer_app.gui.strip import power_lines, span_s, top_w
-from trainer_app.riding.workout_ride import WorkoutRide
+from trainer_app.riding.scaled_workout import ScaledWorkout
 from trainer_app.workouts.workout import FreeRide, Steady, Watts, Workout
 
 HOUR = 3600
@@ -19,7 +19,7 @@ def test_without_a_workout_the_strip_is_10_minutes_and_grows_by_5_when_the_clock
 
 @pytest.mark.parametrize(("elapsed_s", "minutes"), [(0, 50), (2999, 50), (3000, 55), (3299, 55), (3300, 60)])
 def test_a_workout_fills_the_strip_and_each_extension_adds_5_minutes(elapsed_s: float, minutes: int) -> None:
-    workout = WorkoutRide(Workout("W", (Steady(3000, Watts(200)),))).view(elapsed_s)
+    workout = ScaledWorkout(Workout("W", (Steady(3000, Watts(200)),))).view(elapsed_s)
     assert span_s(elapsed_s, workout) == minutes * 60
 
 
@@ -38,7 +38,7 @@ def test_the_line_breaks_where_no_power_came_in() -> None:
 
 
 def test_the_highest_target_and_the_highest_power_both_fit() -> None:
-    workout = WorkoutRide(Workout("W", (Steady(60, Watts(200)), FreeRide(60)))).view(0)
+    workout = ScaledWorkout(Workout("W", (Steady(60, Watts(200)), FreeRide(60)))).view(0)
     assert top_w((), None) == 100
     assert top_w((), workout) == 200
     assert top_w((150, None, 320), workout) == 320

@@ -8,7 +8,7 @@
 - **Core**, independent of screen and Bluetooth:
   - `riding/`: what the rider can ask for, which source each metric shows, power match, riding a workout, and riding as a
     whole: what the trainer is sent and the facts a front end shows (`modes.py`, `capabilities.py`, `readings.py`,
-    `power_match.py`, `power_history.py`, `ride_clock.py`, `workout_ride.py`, `ride_control.py`)
+    `power_match.py`, `power_history.py`, `ride_clock.py`, `scaled_workout.py`, `ride_control.py`)
   - `workouts/`: the workout model, reading one, and power zones (`workout.py`, `intervals_text.py`, `power_zone.py`)
 - **DeviceConnection** (`devices/`): what each device is, the rig (the devices in use, swapped one pick at a time), which
   ones are remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the
@@ -18,6 +18,10 @@
 
 The folders depend on each other one way only: `gui/` on all the others, `devices/` on `riding/`, and `riding/` on
 `workouts/`.
+
+`RideControl` alone owns what the rider chose: following the workout in ERG or riding at a resistance, the last
+resistance, and the intensity, which it changes by swapping its `ScaledWorkout` for a new one. The trainer's answers
+correct that choice. `ScaledWorkout` knows nothing of modes or resistance.
 
 `Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
 notation. `stay_connected`, `sensors.session` and the sensors' `start_*` are functions, drawn as classes. `devices.py` holds one `Device` for
@@ -130,6 +134,8 @@ classDiagram
             -Mode wanted
             -Mode confirmed
             -Mode sent
+            -bool follows_erg
+            -float resistance_percent
             +record(source, sample, at)
             +tick(at)
             +target(mode, at)
@@ -235,16 +241,14 @@ classDiagram
             +mean_w(source, at)
             +reach(elapsed_s, mean_w)
         }
-        class WorkoutRide {
+        class ScaledWorkout {
+            <<immutable>>
+            +workout
+            +ftp
             +intensity_percent
-            +resistance_percent
-            +follows_erg
-            +nudge_intensity(up)
-            +nudge_resistance(up, trainer_step_percent)
-            +ride_resistance(percent)
-            +follow_in_erg()
-            +target_w(elapsed_s)
-            +wanted(elapsed_s) Mode | None
+            +nudged(up) ScaledWorkout
+            +over(elapsed_s) bool
+            +target_w(elapsed_s) int | None
             +view(elapsed_s) WorkoutView
         }
         class Workout {
@@ -400,7 +404,7 @@ classDiagram
     RideControl *-- PowerMatch
     RideControl *-- RideClock
     RideControl *-- PowerHistory
-    RideControl *-- "0..1" WorkoutRide
+    RideControl *-- "0..1" ScaledWorkout : at the rider's intensity
     RideControl ..> Write : hands out, one at a time
     RideControl ..> View
     RideControl ..> Rejected : takes back
@@ -408,9 +412,8 @@ classDiagram
     View o-- "0..1" WorkoutView
     WorkoutView o-- "1..*" StepView : steps, as ridden
     StepView --> "0..1" Zone
-    WorkoutRide ..> WorkoutView : view
-    WorkoutRide --> Workout : in watts
-    WorkoutRide ..> Mode : wanted
+    ScaledWorkout ..> WorkoutView : view
+    ScaledWorkout --> Workout : in watts
     Workout o-- "1..*" RiddenStep : ridden
     Workout ..> Moment : at
     PowerMatch ..> Sample : trainer and power meter
