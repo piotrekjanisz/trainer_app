@@ -8,7 +8,7 @@ and steps `- [label] <duration> <target>` with durations such as `30s`, `5m`, `1
 import re
 from pathlib import Path
 
-from trainer_app.workout import FreeRide, PercentFtp, Ramp, Repeat, Steady, Step, Target, Watts, Workout
+from trainer_app.workouts.workout import FreeRide, PercentFtp, Ramp, Repeat, Steady, Step, Target, Watts, Workout
 
 _DURATION = r"(?=\d)(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m)?(?:(?P<s>\d+)s)?"
 _TARGET = r"(?P<value>\d+)(?P<unit>[%w])|ramp\s+(?P<start>\d+)-(?P<end>\d+)(?P<ramp_unit>[%w])|(?P<free>freeride)"

@@ -1,15 +1,14 @@
 from collections.abc import Collection
 
-from trainer_app import ftms
-from trainer_app.modes import Erg, Free, Mode, Resistance
-from trainer_app.power_match import Correction, Learning, Level
-from trainer_app.readings import Sample, Source
-from trainer_app.ride_control import NO_ERG_WORKOUT, Notice, RideControl
-from trainer_app.trainer import Capabilities, Rejected
-from trainer_app.workout import FreeRide, Steady, Watts, Workout
-from trainer_app.workout_ride import WorkoutView
+from trainer_app.riding.capabilities import Capabilities, PowerRange, Rejected, ResistanceRange
+from trainer_app.riding.modes import Erg, Free, Mode, Resistance
+from trainer_app.riding.power_match import Correction, Learning, Level
+from trainer_app.riding.readings import Sample, Source
+from trainer_app.riding.ride_control import NO_ERG_WORKOUT, Notice, RideControl
+from trainer_app.riding.workout_ride import WorkoutView
+from trainer_app.workouts.workout import FreeRide, Steady, Watts, Workout
 
-TRAINER = Capabilities(resistance=ftms.ResistanceRange(0, 200, 1), power=ftms.PowerRange(0, 900))
+TRAINER = Capabilities(resistance=ResistanceRange(0, 200, 1), power=PowerRange(0, 900))
 
 
 def _applied(target: Mode, capabilities: Capabilities, rejected: Collection[type[Mode]]) -> Mode | Rejected:
@@ -112,7 +111,7 @@ def test_in_resistance_mode_the_resistance_moves_by_1_percent_and_there_is_no_po
 
 
 def test_the_resistance_moves_by_the_trainers_own_step_when_that_is_more_than_1_percent() -> None:
-    coarse = Capabilities(resistance=ftms.ResistanceRange(0, 200, 5), power=ftms.PowerRange(0, 900))  # 2.5% steps
+    coarse = Capabilities(resistance=ResistanceRange(0, 200, 5), power=PowerRange(0, 900))  # 2.5% steps
     control = _connected(capabilities=coarse)
     control.target(Resistance(50), at=0)
     control.nudge_resistance(up=True, at=0)
@@ -278,7 +277,7 @@ def test_another_power_meter_or_trainer_starts_power_match_afresh_keeping_it_on_
     control.device_swapped(Source.HEART_RATE_STRAP)  # no part in power match
 
 
-NO_ERG = Capabilities(resistance=ftms.ResistanceRange(0, 200, 1), power=None)
+NO_ERG = Capabilities(resistance=ResistanceRange(0, 200, 1), power=None)
 
 
 def test_r_keeps_the_workout_running_as_guidance_and_e_follows_it_in_erg_again() -> None:

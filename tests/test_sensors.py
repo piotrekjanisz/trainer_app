@@ -3,9 +3,9 @@ import asyncio
 import pytest
 from fakes import until
 
-from trainer_app import sensors, simulator
-from trainer_app.readings import Sample
-from trainer_app.simulator import SimulatedPowerMeter, SimulatedStrap
+from trainer_app.devices import sensors, simulator
+from trainer_app.devices.simulator import SimulatedPowerMeter, SimulatedStrap
+from trainer_app.riding.readings import Sample
 
 
 async def test_a_strap_passes_on_each_heart_rate_and_its_battery_is_shown() -> None:

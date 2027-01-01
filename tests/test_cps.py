@@ -1,4 +1,4 @@
-from trainer_app import cps
+from trainer_app.devices import cps
 
 
 def test_power_without_optional_fields() -> None:

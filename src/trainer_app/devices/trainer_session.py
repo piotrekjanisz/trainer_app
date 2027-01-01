@@ -4,11 +4,11 @@ import asyncio
 import time
 from collections.abc import Callable
 
-from trainer_app import ftms
-from trainer_app.bluetooth import GattClient
-from trainer_app.readings import Sample
-from trainer_app.ride_control import Notice, RideControl
-from trainer_app.trainer import Trainer
+from trainer_app.devices import ftms
+from trainer_app.devices.bluetooth import GattClient
+from trainer_app.devices.trainer import Trainer
+from trainer_app.riding.readings import Sample
+from trainer_app.riding.ride_control import Notice, RideControl
 
 
 class TrainerSession:

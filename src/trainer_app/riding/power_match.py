@@ -7,8 +7,8 @@ from collections import deque
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from trainer_app.modes import Erg, Mode
-from trainer_app.readings import Sample
+from trainer_app.riding.modes import Erg, Mode
+from trainer_app.riding.readings import Sample
 
 FIRST_ESTIMATE_AFTER_S = 60.0
 WINDOW_S = 180.0

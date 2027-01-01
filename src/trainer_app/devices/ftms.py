@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import Literal
 
+from trainer_app.riding.capabilities import PowerRange, ResistanceRange
+
 FTMS_SERVICE = "00001826-0000-1000-8000-00805f9b34fb"
 FEATURE = "00002acc-0000-1000-8000-00805f9b34fb"
 INDOOR_BIKE_DATA = "00002ad2-0000-1000-8000-00805f9b34fb"
@@ -98,46 +100,14 @@ class TargetFeatures:
         return cls(resistance=bool(target & 1 << 2), power=bool(target & 1 << 3))
 
 
-@dataclass(frozen=True)
-class ResistanceRange:
-    """Resistance levels in tenths, as the trainer reports them."""
-
-    minimum: int
-    maximum: int
-    step: int
-
-    @classmethod
-    def parse(cls, data: bytes) -> ResistanceRange:
-        minimum, maximum, step = struct.unpack_from("<hhH", data)
-        return cls(minimum, maximum, max(step, 1))
-
-    def tenths_at(self, percent: float) -> int:
-        clamped = min(max(percent, 0.0), 100.0)
-        raw = self.minimum + clamped / 100 * (self.maximum - self.minimum)
-        return self.minimum + round((raw - self.minimum) / self.step) * self.step
-
-    @property
-    def step_percent(self) -> float:
-        return self.percent_of(self.minimum + self.step)
-
-    def percent_of(self, tenths: float) -> float:
-        if self.maximum == self.minimum:
-            return 0.0
-        return (tenths - self.minimum) / (self.maximum - self.minimum) * 100
+def parse_resistance_range(data: bytes) -> ResistanceRange:
+    minimum, maximum, step = struct.unpack_from("<hhH", data)
+    return ResistanceRange(minimum, maximum, max(step, 1))
 
 
-@dataclass(frozen=True)
-class PowerRange:
-    minimum: int
-    maximum: int
-
-    @classmethod
-    def parse(cls, data: bytes) -> PowerRange:
-        minimum, maximum, _step = struct.unpack_from("<hhH", data)
-        return cls(minimum, maximum)
-
-    def clamp(self, watts: int) -> int:
-        return min(max(watts, self.minimum), self.maximum)
+def parse_power_range(data: bytes) -> PowerRange:
+    minimum, maximum, _step = struct.unpack_from("<hhH", data)
+    return PowerRange(minimum, maximum)
 
 
 @dataclass(frozen=True)

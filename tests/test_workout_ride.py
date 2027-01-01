@@ -1,9 +1,9 @@
 import pytest
 
-from trainer_app.modes import Erg, Resistance
-from trainer_app.power_zone import Zone
-from trainer_app.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
-from trainer_app.workout_ride import StepView, WorkoutRide
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.workout_ride import StepView, WorkoutRide
+from trainer_app.workouts.power_zone import Zone
+from trainer_app.workouts.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
 
 
 def test_the_intensity_changes_by_1_percent_between_50_and_150_percent() -> None:

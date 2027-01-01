@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import pygame
 
+from trainer_app.devices.link import Status
 from trainer_app.gui.canvas import BOLD, Canvas, mix
 from trainer_app.gui.dialogs import DevicePicker, Dialog, QuitQuestion, TargetEntry
 from trainer_app.gui.picker import Pick, Row
@@ -24,11 +25,10 @@ from trainer_app.gui.screen import (
     screen,
 )
 from trainer_app.gui.strip import power_lines, span_s, top_w
-from trainer_app.link import Status
-from trainer_app.power_zone import Zone
-from trainer_app.readings import Source
-from trainer_app.ride_control import IN_TARGET_MARGIN, Notice, View
-from trainer_app.workout_ride import StepView, WorkoutView
+from trainer_app.riding.readings import Source
+from trainer_app.riding.ride_control import IN_TARGET_MARGIN, Notice, View
+from trainer_app.riding.workout_ride import StepView, WorkoutView
+from trainer_app.workouts.power_zone import Zone
 
 BACKGROUND = pygame.Color("#0E1116")
 SURFACE = pygame.Color("#171C24")

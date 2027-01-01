@@ -1,8 +1,8 @@
 import pytest
 
-from trainer_app.modes import Erg, Resistance
-from trainer_app.power_match import Correction, Learning, Level, PowerMatch
-from trainer_app.readings import Sample
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.power_match import Correction, Learning, Level, PowerMatch
+from trainer_app.riding.readings import Sample
 
 
 def _ride(

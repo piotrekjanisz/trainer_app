@@ -5,16 +5,16 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Never, Protocol
 
-from trainer_app import sensors
-from trainer_app.devices import SENSORS
-from trainer_app.link import Session, Status
-from trainer_app.modes import Erg, Resistance
-from trainer_app.readings import Sample, Source
-from trainer_app.remembered import KnownDevice
-from trainer_app.ride_control import Notice, RideControl, View
-from trainer_app.rig import Rig
-from trainer_app.trainer_session import TrainerSession
-from trainer_app.workout import Workout
+from trainer_app.devices import sensors
+from trainer_app.devices.devices import SENSORS
+from trainer_app.devices.link import Session, Status
+from trainer_app.devices.remembered import KnownDevice
+from trainer_app.devices.rig import Rig
+from trainer_app.devices.trainer_session import TrainerSession
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.readings import Sample, Source
+from trainer_app.riding.ride_control import Notice, RideControl, View
+from trainer_app.workouts.workout import Workout
 
 MATCH_PERIOD_S = 1.0  # power match learns, a workout moves on, and stale readings are replaced, at this pace
 

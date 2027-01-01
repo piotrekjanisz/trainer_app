@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 from fakes import Nearby, meter_ad, strap_ad, trainer_ad, until
 
-from trainer_app import remembered, rig
-from trainer_app.bluetooth import GattClient
-from trainer_app.link import Connected, Looking, Retrying, Session, Status
-from trainer_app.readings import Source
-from trainer_app.remembered import KnownDevice
-from trainer_app.rig import Rig
-from trainer_app.simulator import Demo
+from trainer_app.devices import remembered, rig
+from trainer_app.devices.bluetooth import GattClient
+from trainer_app.devices.link import Connected, Looking, Retrying, Session, Status
+from trainer_app.devices.remembered import KnownDevice
+from trainer_app.devices.rig import Rig
+from trainer_app.devices.simulator import Demo
+from trainer_app.riding.readings import Source
 
 TRAINER, STRAP, METER = Source.TRAINER, Source.HEART_RATE_STRAP, Source.POWER_METER
 SUITO = KnownDevice("AA:01", "SUITO 123")

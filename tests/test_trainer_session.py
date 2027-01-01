@@ -3,10 +3,10 @@ import asyncio
 import pytest
 from fakes import until
 
-from trainer_app.modes import Erg
-from trainer_app.ride_control import Notice, RideControl
-from trainer_app.simulator import SimulatedTrainer
-from trainer_app.trainer_session import TrainerSession
+from trainer_app.devices.simulator import SimulatedTrainer
+from trainer_app.devices.trainer_session import TrainerSession
+from trainer_app.riding.modes import Erg
+from trainer_app.riding.ride_control import Notice, RideControl
 
 
 class Ride:

@@ -1,6 +1,7 @@
 import pytest
 
-from trainer_app import ftms
+from trainer_app.devices import ftms
+from trainer_app.riding.capabilities import PowerRange, ResistanceRange
 
 
 @pytest.mark.parametrize(
@@ -40,7 +41,7 @@ def test_indoor_bike_data_skips_fields_it_does_not_name() -> None:
 
 
 def test_resistance_range_maps_percent_onto_steps() -> None:
-    resistance = ftms.ResistanceRange(minimum=0, maximum=200, step=10)
+    resistance = ResistanceRange(minimum=0, maximum=200, step=10)
     assert resistance.tenths_at(0) == 0
     assert resistance.tenths_at(42) == 80
     assert resistance.tenths_at(150) == 200
@@ -48,6 +49,6 @@ def test_resistance_range_maps_percent_onto_steps() -> None:
 
 
 def test_power_range_clamps() -> None:
-    power = ftms.PowerRange(minimum=0, maximum=900)
+    power = PowerRange(minimum=0, maximum=900)
     assert power.clamp(1500) == 900
     assert power.clamp(-5) == 0

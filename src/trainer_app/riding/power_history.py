@@ -5,7 +5,7 @@ Samples and time in; no Bluetooth or screen here.
 
 from collections import deque
 
-from trainer_app.readings import Source
+from trainer_app.riding.readings import Source
 
 MEAN_WINDOW_S = 3.0
 

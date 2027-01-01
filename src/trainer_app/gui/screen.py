@@ -7,13 +7,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from trainer_app.devices import DEVICES
-from trainer_app.link import Connected, Looking, Retrying, Status
-from trainer_app.modes import Erg, Resistance
-from trainer_app.power_match import Correction, Learning, Level
-from trainer_app.readings import Source
-from trainer_app.ride_control import View
-from trainer_app.workout_ride import EXTENSION_S, StepView, WorkoutView
+from trainer_app.devices.devices import DEVICES
+from trainer_app.devices.link import Connected, Looking, Retrying, Status
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.power_match import Correction, Learning, Level
+from trainer_app.riding.readings import Source
+from trainer_app.riding.ride_control import View
+from trainer_app.riding.workout_ride import EXTENSION_S, StepView, WorkoutView
 
 GAUGE_END = 0.40  # this share off the target, either way, is the end of the gauge's arc
 MISSING = "––"

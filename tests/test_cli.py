@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from trainer_app.cli import demo_connectors, load_workout, wanted_workout
-from trainer_app.readings import Source
+from trainer_app.riding.readings import Source
 
 
 async def test_demo_connects_to_a_simulated_trainer_strap_and_power_meter() -> None:

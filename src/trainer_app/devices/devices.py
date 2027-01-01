@@ -6,10 +6,10 @@ Adding a device means adding its description here.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from trainer_app import cps, ftms, hrs, sensors
-from trainer_app.bluetooth import Connector
-from trainer_app.readings import Source
-from trainer_app.simulator import Demo
+from trainer_app.devices import cps, ftms, hrs, sensors
+from trainer_app.devices.bluetooth import Connector
+from trainer_app.devices.simulator import Demo
+from trainer_app.riding.readings import Source
 
 
 @dataclass(frozen=True)

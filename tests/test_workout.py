@@ -1,6 +1,6 @@
 import pytest
 
-from trainer_app.workout import (
+from trainer_app.workouts.workout import (
     FreeRide,
     MissingFtp,
     Moment,

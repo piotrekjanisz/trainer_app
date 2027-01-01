@@ -6,9 +6,9 @@ The time ridden in, the wanted mode and what to show out; no Bluetooth or screen
 import math
 from dataclasses import dataclass
 
-from trainer_app.modes import Erg, Mode, Resistance, nudged_resistance
-from trainer_app.power_zone import Zone
-from trainer_app.workout import Ramp, RiddenStep, Workout
+from trainer_app.riding.modes import Erg, Mode, Resistance, nudged_resistance
+from trainer_app.workouts.power_zone import Zone
+from trainer_app.workouts.workout import Ramp, RiddenStep, Workout
 
 MIN_INTENSITY_PERCENT = 50
 MAX_INTENSITY_PERCENT = 150

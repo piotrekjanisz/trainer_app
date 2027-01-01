@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Never, Protocol
 
-from trainer_app import remembered
-from trainer_app.bluetooth import Connector
-from trainer_app.link import Looking, Session, Status, stay_connected
-from trainer_app.readings import Source
-from trainer_app.remembered import KnownDevice
-from trainer_app.ride_control import Notice
+from trainer_app.devices import remembered
+from trainer_app.devices.bluetooth import Connector
+from trainer_app.devices.link import Looking, Session, Status, stay_connected
+from trainer_app.devices.remembered import KnownDevice
+from trainer_app.riding.readings import Source
+from trainer_app.riding.ride_control import Notice
 
 RETRY_DELAY_S = 3.0
 

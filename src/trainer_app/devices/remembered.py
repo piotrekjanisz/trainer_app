@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from trainer_app.readings import Source
+from trainer_app.riding.readings import Source
 
 
 @dataclass(frozen=True)

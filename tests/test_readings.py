@@ -1,4 +1,4 @@
-from trainer_app.readings import Readings, Sample, Source
+from trainer_app.riding.readings import Readings, Sample, Source
 
 TRAINER = Sample(power_w=200, cadence_rpm=90, heart_rate_bpm=120)
 

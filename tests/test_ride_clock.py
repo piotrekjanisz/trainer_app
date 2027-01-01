@@ -1,4 +1,4 @@
-from trainer_app.ride_clock import RideClock
+from trainer_app.riding.ride_clock import RideClock
 
 
 def _ride(clock: RideClock, from_s: int, to_s: int, cadence_rpm: float | None = 90) -> None:

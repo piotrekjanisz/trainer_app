@@ -5,8 +5,8 @@ from typing import Any, cast
 
 from fakes import until
 
-from trainer_app.bluetooth import DeviceNotFound, GattClient
-from trainer_app.link import Connected, Looking, Retrying, Status, stay_connected
+from trainer_app.devices.bluetooth import DeviceNotFound, GattClient
+from trainer_app.devices.link import Connected, Looking, Retrying, Status, stay_connected
 
 
 class Device:

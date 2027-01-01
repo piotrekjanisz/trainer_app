@@ -7,14 +7,14 @@ what the trainer took on (`write_finished`). No Bluetooth or screen here.
 from dataclasses import dataclass
 from typing import Literal
 
-from trainer_app.modes import Erg, Free, Mode, Resistance, nudged_erg, nudged_resistance
-from trainer_app.power_history import PowerHistory
-from trainer_app.power_match import Correction, Learning, PowerMatch
-from trainer_app.readings import Readings, Sample, Source
-from trainer_app.ride_clock import RideClock
-from trainer_app.trainer import Capabilities, Rejected
-from trainer_app.workout import Workout
-from trainer_app.workout_ride import WorkoutRide, WorkoutView
+from trainer_app.riding.capabilities import Capabilities, Rejected
+from trainer_app.riding.modes import Erg, Free, Mode, Resistance, nudged_erg, nudged_resistance
+from trainer_app.riding.power_history import PowerHistory
+from trainer_app.riding.power_match import Correction, Learning, PowerMatch
+from trainer_app.riding.readings import Readings, Sample, Source
+from trainer_app.riding.ride_clock import RideClock
+from trainer_app.riding.workout_ride import WorkoutRide, WorkoutView
+from trainer_app.workouts.workout import Workout
 
 IN_TARGET_MARGIN = 0.05
 NO_ERG_WORKOUT = "This trainer does not accept power targets (no ERG over FTMS): set the resistance with r, up and down"

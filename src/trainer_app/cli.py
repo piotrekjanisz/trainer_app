@@ -7,17 +7,17 @@ from contextlib import suppress
 from functools import partial
 from pathlib import Path
 
-from trainer_app import intervals_text
-from trainer_app.bluetooth import Connector, connect_bluetooth, scan
 from trainer_app.config import ConfigError, config_path, read_settings
-from trainer_app.devices import DEVICES
+from trainer_app.devices.bluetooth import Connector, connect_bluetooth, scan
+from trainer_app.devices.devices import DEVICES
+from trainer_app.devices.remembered import state_path
+from trainer_app.devices.rig import Rig
+from trainer_app.devices.simulator import Demo
 from trainer_app.gui.window import RideWindow
-from trainer_app.readings import Source
-from trainer_app.remembered import state_path
 from trainer_app.ride import Ride
-from trainer_app.rig import Rig
-from trainer_app.simulator import Demo
-from trainer_app.workout import Workout
+from trainer_app.riding.readings import Source
+from trainer_app.workouts import intervals_text
+from trainer_app.workouts.workout import Workout
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:

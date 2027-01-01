@@ -2,8 +2,8 @@ from fakes import strap_ad, trainer_ad
 
 from trainer_app.gui.dialogs import DevicePicker, TargetEntry
 from trainer_app.gui.picker import sections
-from trainer_app.modes import Erg, Resistance
-from trainer_app.readings import Source
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.readings import Source
 
 
 def _typed(entry: TargetEntry, *keys: str) -> TargetEntry:

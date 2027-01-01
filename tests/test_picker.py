@@ -1,9 +1,9 @@
-from trainer_app import cps, ftms, hrs
-from trainer_app.advertisement import Advertisement
+from trainer_app.devices import cps, ftms, hrs
+from trainer_app.devices.advertisement import Advertisement
+from trainer_app.devices.link import Connected, Looking
+from trainer_app.devices.remembered import KnownDevice
 from trainer_app.gui.picker import Row, Section, sections
-from trainer_app.link import Connected, Looking
-from trainer_app.readings import Source
-from trainer_app.remembered import KnownDevice
+from trainer_app.riding.readings import Source
 
 SUITO = Advertisement("AA:00", "SUITO 123", -60, frozenset({ftms.FTMS_SERVICE, hrs.HEART_RATE_SERVICE}))
 KICKR = Advertisement("BB:00", "KICKR CORE", -75, frozenset({ftms.FTMS_SERVICE}))

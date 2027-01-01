@@ -7,7 +7,7 @@ from typing import Never
 
 from bleak.exc import BleakError
 
-from trainer_app.bluetooth import Connector, DeviceError, GattClient
+from trainer_app.devices.bluetooth import Connector, DeviceError, GattClient
 
 
 @dataclass(frozen=True)

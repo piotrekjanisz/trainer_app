@@ -1,20 +1,23 @@
 # Class diagram
 
-- **UI**: the window, which draws the ride's view and passes on the rider's keys and clicks (`window.py`, `drawing.py`,
-  `canvas.py`), and, pure, what the screen says, the strip, the dialogs and the device picker's rows (`screen.py`,
-  `strip.py`, `dialogs.py`, `picker.py`), all in the `gui` folder
+- **UI** (`gui/`): the window, which draws the ride's view and passes on the rider's keys and clicks (`window.py`,
+  `drawing.py`, `canvas.py`), and, pure, what the screen says, the strip, the dialogs and the device picker's rows
+  (`screen.py`, `strip.py`, `dialogs.py`, `picker.py`)
 - **RideWiring**: the one place that wires the rig, the trainer session and the ride control together, with the 1 s tick;
   no UI (`ride.py`)
-- **Core**: what the rider can ask for, which source each metric shows, power match, power zones, workouts and riding
-  them, and riding as a whole (what the trainer is sent and the facts a front end shows),
-  independent of screen and Bluetooth (`modes.py`, `readings.py`, `power_match.py`, `power_zone.py`, `workout.py`,
-  `intervals_text.py`, `workout_ride.py`, `ride_clock.py`, `power_history.py`, `ride_control.py`)
-- **DeviceConnection**: what each device is, the rig (the devices in use, swapped one pick at a time), which ones are
-  remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the FTMS,
-  Heart Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
-  `remembered.py`, `link.py`, `advertisement.py`, `bluetooth.py`, `trainer.py`, `trainer_session.py`,
-  `sensors.py`, `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak
-  library)
+- **Core**, independent of screen and Bluetooth:
+  - `riding/`: what the rider can ask for, which source each metric shows, power match, riding a workout, and riding as a
+    whole: what the trainer is sent and the facts a front end shows (`modes.py`, `capabilities.py`, `readings.py`,
+    `power_match.py`, `power_history.py`, `ride_clock.py`, `workout_ride.py`, `ride_control.py`)
+  - `workouts/`: the workout model, reading one, and power zones (`workout.py`, `intervals_text.py`, `power_zone.py`)
+- **DeviceConnection** (`devices/`): what each device is, the rig (the devices in use, swapped one pick at a time), which
+  ones are remembered, keeping each device connected, keeping the trainer at the ride's target, the sensors' samples, the
+  FTMS, Heart Rate and Cycling Power protocols, and the links to real or simulated devices (`devices.py`, `rig.py`,
+  `remembered.py`, `link.py`, `advertisement.py`, `bluetooth.py`, `trainer.py`, `trainer_session.py`, `sensors.py`,
+  `ftms.py`, `hrs.py`, `cps.py`, `simulator.py`, and `BleakClient` from the bleak library)
+
+The folders depend on each other one way only: `gui/` on all the others, `devices/` on `riding/`, and `riding/` on
+`workouts/`.
 
 `Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
 notation. `stay_connected`, `sensors.session` and the sensors' `start_*` are functions, drawn as classes. `devices.py` holds one `Device` for
@@ -111,6 +114,18 @@ classDiagram
         }
     }
     namespace Core {
+        class Capabilities
+        class Rejected {
+            +reason
+        }
+        class PowerRange {
+            +clamp(watts)
+        }
+        class ResistanceRange {
+            +step_percent
+            +tenths_at(percent)
+            +percent_of(tenths)
+        }
         class RideControl {
             -Mode wanted
             -Mode confirmed
@@ -327,18 +342,6 @@ classDiagram
         }
         class Cadence {
             +update(crank, at) rpm
-        }
-        class Capabilities
-        class Rejected {
-            +reason
-        }
-        class PowerRange {
-            +clamp(watts)
-        }
-        class ResistanceRange {
-            +step_percent
-            +tenths_at(percent)
-            +percent_of(tenths)
         }
         class GattClient {
             <<protocol>>

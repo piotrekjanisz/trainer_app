@@ -15,15 +15,15 @@ from typing import Never
 import pygame
 from bleak.exc import BleakError
 
-from trainer_app.advertisement import Advertisement, Scan
+from trainer_app.devices.advertisement import Advertisement, Scan
 from trainer_app.gui.dialogs import DevicePicker, Dialog, QuitQuestion, TargetEntry
 from trainer_app.gui.drawing import Drawing, Frame
 from trainer_app.gui.picker import Pick, Section, sections
 from trainer_app.gui.screen import Action
-from trainer_app.modes import Erg, Resistance
-from trainer_app.readings import Source
 from trainer_app.ride import Ride
-from trainer_app.ride_control import Notice
+from trainer_app.riding.modes import Erg, Resistance
+from trainer_app.riding.readings import Source
+from trainer_app.riding.ride_control import Notice
 
 FRAME_S = 1 / 30
 SIZE = (1440, 810)

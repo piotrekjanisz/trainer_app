@@ -2,34 +2,19 @@
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
-from trainer_app import ftms
-from trainer_app.bluetooth import DeviceError, GattClient
-from trainer_app.modes import Erg, Free, Mode, Resistance, describe
+from trainer_app.devices import ftms
+from trainer_app.devices.bluetooth import DeviceError, GattClient
+from trainer_app.riding.capabilities import Capabilities, PowerRange, Rejected, ResistanceRange
+from trainer_app.riding.modes import Erg, Free, Mode, Resistance, describe
 
 RESPONSE_TIMEOUT_S = 5.0
 
 
 class TrainerError(DeviceError):
     """The trainer is there but won't take targets; the message says why."""
-
-
-@dataclass(frozen=True)
-class Rejected:
-    """The trainer did not take a target; the reason is for the rider."""
-
-    reason: str
-
-
-@dataclass(frozen=True)
-class Capabilities:
-    """A range is None when the trainer does not accept that kind of target."""
-
-    resistance: ftms.ResistanceRange | None
-    power: ftms.PowerRange | None
 
 
 class Trainer:
@@ -45,12 +30,12 @@ class Trainer:
         features = ftms.TargetFeatures.parse(bytes(await client.read_gatt_char(ftms.FEATURE)))
         capabilities = Capabilities(
             resistance=(
-                ftms.ResistanceRange.parse(bytes(await client.read_gatt_char(ftms.SUPPORTED_RESISTANCE_RANGE)))
+                ftms.parse_resistance_range(bytes(await client.read_gatt_char(ftms.SUPPORTED_RESISTANCE_RANGE)))
                 if features.resistance
                 else None
             ),
             power=(
-                ftms.PowerRange.parse(bytes(await client.read_gatt_char(ftms.SUPPORTED_POWER_RANGE)))
+                ftms.parse_power_range(bytes(await client.read_gatt_char(ftms.SUPPORTED_POWER_RANGE)))
                 if features.power
                 else None
             ),
@@ -89,11 +74,11 @@ class Trainer:
             return Rejected(f"Trainer rejected {describe(mode)}: {result.name}")
         return applied
 
-    async def set_power(self, power: ftms.PowerRange, watts: int) -> tuple[int, ftms.ResultCode]:
+    async def set_power(self, power: PowerRange, watts: int) -> tuple[int, ftms.ResultCode]:
         target = power.clamp(watts)
         return target, await self._send(ftms.SetTargetPower(target))
 
-    async def set_resistance(self, resistance: ftms.ResistanceRange, percent: float) -> tuple[int, ftms.ResultCode]:
+    async def set_resistance(self, resistance: ResistanceRange, percent: float) -> tuple[int, ftms.ResultCode]:
         tenths = resistance.tenths_at(percent)
         result = await self._send(ftms.SetTargetResistance(tenths, self._resistance_encoding))
         if result is ftms.ResultCode.INVALID_PARAMETER and self._resistance_encoding == "sint16" and tenths <= 0xFF:

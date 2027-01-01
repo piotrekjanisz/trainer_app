@@ -7,10 +7,10 @@ from collections.abc import Awaitable, Callable
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
-from trainer_app import cps, hrs
-from trainer_app.bluetooth import BATTERY_LEVEL, GattClient
-from trainer_app.link import Session
-from trainer_app.readings import Sample
+from trainer_app.devices import cps, hrs
+from trainer_app.devices.bluetooth import BATTERY_LEVEL, GattClient
+from trainer_app.devices.link import Session
+from trainer_app.riding.readings import Sample
 
 # Starts passing on a sensor's data as samples; the clock is for data timed on arrival.
 Start = Callable[[GattClient, Callable[[Sample], None], Callable[[], float]], Awaitable[None]]

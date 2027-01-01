@@ -1,9 +1,10 @@
 import pytest
 
-from trainer_app import ftms
-from trainer_app.bluetooth import NotifyCallback
-from trainer_app.modes import Erg, Free, Resistance
-from trainer_app.trainer import Rejected, Trainer
+from trainer_app.devices import ftms
+from trainer_app.devices.bluetooth import NotifyCallback
+from trainer_app.devices.trainer import Trainer
+from trainer_app.riding.capabilities import PowerRange, Rejected, ResistanceRange
+from trainer_app.riding.modes import Erg, Free, Resistance
 
 RESISTANCE_RANGE = bytes.fromhex("0000c8000a00")  # 0-20.0, step 1.0
 POWER_RANGE = bytes.fromhex("000084030100")  # 0-900 W
@@ -53,8 +54,8 @@ async def test_connect_takes_control_and_reads_ranges() -> None:
     fake = FakeTrainer()
     trainer = await Trainer.connect(fake, lambda _: None)
     assert fake.written == ["00", "07"]
-    assert trainer.capabilities.power == ftms.PowerRange(0, 900)
-    assert trainer.capabilities.resistance == ftms.ResistanceRange(0, 200, 10)
+    assert trainer.capabilities.power == PowerRange(0, 900)
+    assert trainer.capabilities.resistance == ResistanceRange(0, 200, 10)
 
 
 async def test_connect_skips_ranges_the_trainer_does_not_offer() -> None:

@@ -159,27 +159,31 @@ which left and right then change by 5 W and which hold across later Extensions. 
 uv run pytest && uv run mypy src tests && uv run ruff check src tests
 ```
 
-`ftms.py`, `hrs.py` and `cps.py` are the protocols (pure, tested), `bluetooth.py` finds and connects to any Bluetooth LE
-device, and `advertisement.py` is what it sees in a scan. `trainer.py` sends a connected trainer its targets,
+`devices/` is everything that talks to a device. `ftms.py`, `hrs.py` and `cps.py` are the protocols (pure, tested),
+`bluetooth.py` finds and connects to any Bluetooth LE device, and `advertisement.py` is what it sees in a scan. `trainer.py` sends a connected trainer its targets,
 `trainer_session.py` keeps it at the ride's wanted target across connections (tested), `sensors.py` turns a connected
 sensor's data into samples and reads its battery (tested), and `link.py` keeps each device connected. `devices.py`
 describes each device once (its name, Bluetooth service, demo stand-in and, for sensors, how to start it), `rig.py` has
 the devices in use (tested), `remembered.py` finds, reads and writes the remembered ones (tested), and `simulator.py`
-holds the pretend ones behind `--demo`. `config.py` finds and reads the config file (pure, tested).
+holds the pretend ones behind `--demo`.
 
-`modes.py` is what the rider can ask of the trainer, and `readings.py` picks which source each metric shows.
-`power_match.py` works out the corrected ERG target from the trainer's and the power meter's power. `workout.py` is the
-workout model and where the rider is in it at any time, `intervals_text.py` reads intervals.icu's workout text into it,
-`workout_ride.py` rides one: the intensity and what the trainer should be doing, and `power_zone.py` puts watts in a
-power zone. `ride_clock.py` is the workout clock, and `power_history.py` the 3 s mean of the power and its history.
-`ride_control.py` brings these together into what the trainer is sent and the facts a front end shows, from the rider's
-keys, samples and time. All of these are pure and tested. `ride.py` runs a ride: the devices, and `ride_control.py` once
-a second (tested).
+`riding/` is what the trainer should be doing, all of it pure and tested. `modes.py` is what the rider can ask of the
+trainer, `capabilities.py` what the trainer can do, and `readings.py` picks which source each metric shows.
+`power_match.py` works out the corrected ERG target from the trainer's and the power meter's power. `ride_clock.py` is
+the workout clock, `power_history.py` the 3 s mean of the power and its history, and `workout_ride.py` rides a workout:
+the intensity and its targets. `ride_control.py` brings these together into what the trainer is sent and the facts a
+front end shows, from the rider's keys, samples and time.
+
+`workouts/` is pure and tested too: `workout.py` is the workout model and where the rider is in it at any time,
+`intervals_text.py` reads intervals.icu's workout text into it, and `power_zone.py` puts watts in a power zone.
 
 The window is in `gui/`. `screen.py` puts the facts in words, colour roles and buttons, `strip.py` works out the strip,
 `dialogs.py` what the dialogs hold, and `picker.py` the device picker's rows from a scan (all four pure, tested).
 `drawing.py` places it all in the window with `canvas.py`'s text and shapes, and `window.py` is the
 [pygame-ce](https://pyga.me/) window: the frames, the keys and the clicks (tested with real events in a hidden window).
+
+Beside the folders, `cli.py` starts the app, `config.py` finds and reads the config file (pure, tested), and `ride.py`
+runs a ride: the devices, and `ride_control.py` once a second (tested).
 
 The FTMS spec types the resistance parameter as UINT8 in one place and SINT16 in another; the trainer
 sends SINT16 and falls back to UINT8 if the trainer answers "invalid parameter".
