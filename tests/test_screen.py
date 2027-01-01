@@ -123,7 +123,7 @@ def test_while_a_power_meter_is_sending_the_trainers_power_and_power_match_are_s
 
 
 def test_during_a_workout_the_left_has_the_step_its_time_left_and_the_next_step() -> None:
-    assert _say(_at(600 + 420 + 101)).left == Left("Threshold 2/4", Words("2:19"), "left in this step", "3:00 at 138 W")
+    assert _say(_at(600 + 420 + 101)).left == Left("Threshold 2/4", Words("2:19"), "left", "3:00 at 138 W")
 
 
 def test_the_time_left_is_in_the_warning_colour_in_a_steps_last_10_s() -> None:
@@ -160,14 +160,13 @@ def test_in_an_extension_the_left_says_workout_done_with_a_countdown_that_never_
     assert _say(_at(2880 + 295)).left.clock == Words("0:05")
 
 
-def test_the_right_has_cadence_heart_rate_and_speed() -> None:
-    view = replace(FREE, shown=Sample(power_w=200, cadence_rpm=88.4, speed_kmh=38.76, heart_rate_bpm=162))
+def test_the_right_has_cadence_and_heart_rate() -> None:
+    view = replace(FREE, shown=Sample(power_w=200, cadence_rpm=88.4, heart_rate_bpm=162))
     assert _say(view).right == (
         Metric("Cadence", Words("88"), "rpm"),
         Metric("Heart rate", Words("162"), "bpm"),
-        Metric("Speed", Words("38.8"), "km/h"),
     )
-    assert [metric.value.text for metric in _say(FREE).right] == ["––", "––", "––"]
+    assert [metric.value.text for metric in _say(FREE).right] == ["––", "––"]
 
 
 # --- top

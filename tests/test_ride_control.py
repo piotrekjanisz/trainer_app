@@ -175,15 +175,15 @@ def test_the_answer_to_a_write_out_when_the_trainer_dropped_is_ignored() -> None
 
 def test_the_power_meter_gives_power_and_cadence_with_the_trainers_power_beside_it_until_it_goes_quiet() -> None:
     control = _connected()
-    control.record(Source.TRAINER, Sample(power_w=200, cadence_rpm=80, speed_kmh=30, heart_rate_bpm=120), at=0)
+    control.record(Source.TRAINER, Sample(power_w=200, cadence_rpm=80, heart_rate_bpm=120), at=0)
     view = control.view(0)
-    assert (view.shown, view.show_trainer_power) == (Sample(200, 80, 30, 120), False)
+    assert (view.shown, view.show_trainer_power) == (Sample(200, 80, 120), False)
     control.record(Source.POWER_METER, Sample(power_w=231, cadence_rpm=70), at=0)
     view = control.view(1)
-    assert (view.shown, view.trainer_power_w, view.show_trainer_power) == (Sample(231, 70, 30, 120), 200, True)
-    control.record(Source.TRAINER, Sample(power_w=205, cadence_rpm=81, speed_kmh=30), at=3.5)
+    assert (view.shown, view.trainer_power_w, view.show_trainer_power) == (Sample(231, 70, 120), 200, True)
+    control.record(Source.TRAINER, Sample(power_w=205, cadence_rpm=81), at=3.5)
     view = control.view(4)  # the power meter is stale 3 s after its last sample
-    assert (view.shown, view.show_trainer_power) == (Sample(205, 81, 30, None), False)
+    assert (view.shown, view.show_trainer_power) == (Sample(205, 81, None), False)
 
 
 class Bike:

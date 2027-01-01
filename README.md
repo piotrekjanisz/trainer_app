@@ -78,7 +78,7 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 
 The gauge shows your power against the target, which is always at twelve o'clock: the needle, its colour and the words
 (`On target`, `12 W under`) follow the last 3 s, and the large digits the latest reading. The green band between the two lines is ±5%, and the
-ends of the arc are 40% off. On the right are cadence, heart rate and speed; at the top each device, with its battery
+ends of the arc are 40% off. On the right are cadence and heart rate; at the top each device, with its battery
 when it reports one, or why it dropped. If the trainer drops, the app reconnects and restores your target.
 
 The strip along the bottom is the whole ride: the power ridden, over the workout's steps in the colours of their power
@@ -102,7 +102,7 @@ clock that stopped by itself. While the clock is stopped, a bright label under t
 | Esc | close a dialog, or else leave full screen |
 | `q` | disconnect and quit; asks first while a started workout has steps left |
 
-Each has a button too, except for `d` (press the devices), Esc and `q` (close the window). The arrows' − and + show
+Each has a button too, except for `d` (press the devices), Esc and `q` (close the window). The arrows show
 only while they have something to change. The ride's keys do nothing while a dialog is open.
 
 ## Workouts

@@ -64,8 +64,8 @@ BUTTON_WIDTHS = {
     Action.POWER_MATCH: 200.0,
     Action.FULL_SCREEN: 172.0,
 }
-STEPPER_WIDTH = 256.0
-STEP_WIDTH = 72.0  # of its - and its +
+STEPPER_WIDTH = 232.0
+STEP_WIDTH = 60.0  # of each of its arrows
 STRIP_HEIGHT = 100.0
 DEVICE_WIDTH = 210.0
 ARC_DEGREES = 125.0  # the gauge's arc runs this far either way from twelve o'clock
@@ -136,7 +136,7 @@ class Drawing:
         c.text(frame.said.name, MARGIN, 62, 26, INK, BOLD, max_width=min(520, c.w - 2 * MARGIN - devices_width - 30))
         self._devices(frame.said.devices, c.w - MARGIN - devices_width, frame.over)
         self._left(frame.said.left, frame.said.how_to_go_on, middle_y, side_width)
-        for metric, y in zip(frame.said.right, (-74, 62, 198), strict=True):
+        for metric, y in zip(frame.said.right, (-6, 130), strict=True):
             self._metric(metric, c.w - MARGIN, middle_y + y)
         c.text(frame.said.ridden, MARGIN, strip_y - 24, 20, SOFT)
         self._draw_strip(frame.view, MARGIN, strip_y, c.w - 2 * MARGIN)
@@ -395,21 +395,22 @@ class Drawing:
         c = self._canvas
         fill, ink = (INK, BACKGROUND) if button.filled else (RAISED, INK)
         c.box(x, y, width, BUTTON_HEIGHT, mix(fill, ink, 0.12 if over is button.action else 0), 12)
-        size, gap, arrow = (30 if len(button.label) == 1 else 22), 10, button.key in "←→↑↓"
-        room = c.width(button.label, size, BOLD) + gap + (18 if arrow else c.width(button.key, 18))
+        size, gap = 22, 10
+        room = c.width(button.label, size, BOLD) + gap + c.width(button.key, 18)
         left, baseline = x + (width - room) / 2, y + BUTTON_HEIGHT / 2
         used = c.text(button.label, left, baseline + size * 0.34, size, ink, BOLD)
-        faded = mix(ink, fill, 0.35)
-        if arrow:
-            c.arrow(left + used + gap + 9, baseline + 1, 18, faded, button.key)
-        else:
-            c.text(button.key, left + used + gap, baseline + 7, 18, faded)
+        c.text(button.key, left + used + gap, baseline + 7, 18, mix(ink, fill, 0.35))
         self._press(button.action, x, y, width, BUTTON_HEIGHT)
 
     def _stepper(self, stepper: Stepper, x: float, y: float, over: Action | Pick | None) -> None:
         c = self._canvas
-        self._button(Button(stepper.less, "−", stepper.less_key), x, y, STEP_WIDTH, over)
-        self._button(Button(stepper.more, "+", stepper.more_key), x + STEPPER_WIDTH - STEP_WIDTH, y, STEP_WIDTH, over)
+        for action, key, left in (
+            (stepper.less, stepper.less_key, x),
+            (stepper.more, stepper.more_key, x + STEPPER_WIDTH - STEP_WIDTH),
+        ):
+            c.box(left, y, STEP_WIDTH, BUTTON_HEIGHT, mix(RAISED, INK, 0.12 if over is action else 0), 12)
+            c.arrow(left + STEP_WIDTH / 2, y + BUTTON_HEIGHT / 2, 26, INK, key)
+            self._press(action, left, y, STEP_WIDTH, BUTTON_HEIGHT)
         c.text(stepper.value, x + STEPPER_WIDTH / 2, y + 30, 26, INK, BOLD, "centre")
         c.text(stepper.label, x + STEPPER_WIDTH / 2, y + 50, 15, FAINT, align="centre")
 

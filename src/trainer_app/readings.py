@@ -19,7 +19,6 @@ class Sample:
 
     power_w: float | None = None
     cadence_rpm: float | None = None
-    speed_kmh: float | None = None
     heart_rate_bpm: float | None = None
     cadence_age_s: float = 0.0  # how long before it the crank last turned: a power meter keeps sending its last cadence
 
@@ -51,7 +50,6 @@ class Readings:
         return Sample(
             power_w=__first(lambda sample: sample.power_w, Source.POWER_METER, Source.TRAINER),
             cadence_rpm=None if cadence is None else cadence.cadence_rpm,
-            speed_kmh=__first(lambda sample: sample.speed_kmh, Source.TRAINER),
             heart_rate_bpm=__first(lambda sample: sample.heart_rate_bpm, Source.HEART_RATE_STRAP, Source.TRAINER),
             cadence_age_s=0.0 if cadence is None else cadence.cadence_age_s,
         )

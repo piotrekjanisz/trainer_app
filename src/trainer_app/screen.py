@@ -100,7 +100,7 @@ class Button:
 
 @dataclass(frozen=True)
 class Stepper:
-    """A pair of - and +, with the value they change between them."""
+    """A pair of arrows, with the value they change between them."""
 
     less: Action
     more: Action
@@ -133,7 +133,6 @@ def screen(view: View, statuses: Mapping[Source, Status]) -> Screen:
         right=(
             Metric("Cadence", _number(view.shown.cadence_rpm), "rpm"),
             Metric("Heart rate", _number(view.shown.heart_rate_bpm), "bpm"),
-            Metric("Speed", _number(view.shown.speed_kmh, decimals=1), "km/h"),
         ),
         ridden=_ridden(view),
         how_to_go_on=_how_to_go_on(view),
@@ -155,8 +154,8 @@ def clock(seconds: float) -> str:
     return f"{hours}:{minutes:02}:{whole_seconds:02}" if hours else f"{minutes}:{whole_seconds:02}"
 
 
-def _number(value: float | None, decimals: int = 0) -> Words:
-    return Words(MISSING if value is None else f"{value:.{decimals}f}")
+def _number(value: float | None) -> Words:
+    return Words(MISSING if value is None else f"{value:.0f}")
 
 
 def _gauge(view: View) -> Gauge:
@@ -217,7 +216,7 @@ def _left(view: View) -> Left:
     return Left(
         title=_step_title(workout, workout.step_index),
         clock=Words(left, Role.WARNING if workout.ending_soon else Role.INK),
-        note="left in this step",
+        note="left",
         next=_next_step(workout, workout.step_index),
     )
 

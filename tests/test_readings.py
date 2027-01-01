@@ -1,6 +1,6 @@
 from trainer_app.readings import Readings, Sample, Source
 
-TRAINER = Sample(power_w=200, cadence_rpm=90, speed_kmh=32.5, heart_rate_bpm=120)
+TRAINER = Sample(power_w=200, cadence_rpm=90, heart_rate_bpm=120)
 
 
 def test_shows_what_the_trainer_sends() -> None:
@@ -13,7 +13,7 @@ def test_the_strap_heart_rate_wins_over_the_trainer() -> None:
     readings = Readings()
     readings.record(Source.HEART_RATE_STRAP, Sample(heart_rate_bpm=142), at=10.0)
     readings.record(Source.TRAINER, TRAINER, at=10.2)
-    assert readings.shown(at=10.5) == Sample(power_w=200, cadence_rpm=90, speed_kmh=32.5, heart_rate_bpm=142)
+    assert readings.shown(at=10.5) == Sample(power_w=200, cadence_rpm=90, heart_rate_bpm=142)
 
 
 def test_falls_back_to_the_trainer_heart_rate_once_the_strap_is_quiet_for_3_s() -> None:
@@ -41,7 +41,7 @@ def test_the_power_meter_power_and_cadence_win_over_the_trainer() -> None:
     readings = Readings()
     readings.record(Source.POWER_METER, Sample(power_w=210, cadence_rpm=92), at=10.0)
     readings.record(Source.TRAINER, TRAINER, at=10.2)
-    assert readings.shown(at=10.5) == Sample(power_w=210, cadence_rpm=92, speed_kmh=32.5, heart_rate_bpm=120)
+    assert readings.shown(at=10.5) == Sample(power_w=210, cadence_rpm=92, heart_rate_bpm=120)
 
 
 def test_falls_back_to_the_trainer_cadence_without_crank_data_and_its_power_once_the_meter_is_quiet() -> None:

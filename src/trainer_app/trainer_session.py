@@ -43,7 +43,7 @@ class TrainerSession:
         """
 
         def __on_data(data: ftms.IndoorBikeData) -> None:
-            self._on_sample(Sample(data.power_w, data.cadence_rpm, data.speed_kmh, data.heart_rate_bpm))
+            self._on_sample(Sample(data.power_w, data.cadence_rpm, data.heart_rate_bpm))
 
         trainer = await Trainer.connect(client, __on_data)
         self._on_ride_changed(self._control.trainer_connected(trainer.capabilities, self._now()))
