@@ -71,6 +71,8 @@ DEVICE_WIDTH = 210.0
 ARC_DEGREES = 125.0  # the gauge's arc runs this far either way from twelve o'clock
 ARC_WIDTH = 26.0
 BAND_DEGREES = IN_TARGET_MARGIN / GAUGE_END * ARC_DEGREES  # in target
+MARK_LENGTH = 62.0  # of the lines across the arc at the ends of the band
+MARK_WIDTH = 5.0
 STRIP_OVERSIZE = 2
 HEADING_HEIGHT = 44.0  # in the device picker
 ROW_HEIGHT = 54.0
@@ -181,13 +183,48 @@ class Drawing:
         c.surface.blit(self._ring(TRACK, half, band=gauge.target is not None), corner)
         for role in (Role.GOOD, Role.WARNING):  # drawn ahead, so that leaving the target is not slow the first time
             self._ring(COLORS[role], half)
+        degrees = 0.0
+        if gauge.needle is not None:
+            degrees = round(gauge.needle * ARC_DEGREES * 4) / 4  # finer than can be seen, and often the same as before
+            c.surface.blit(self._ridden_arc(COLORS[gauge.words.role], half, degrees), corner)
+        if gauge.target is not None:
+            marks = self._band_marks(c.px(radius))
+            c.surface.blit(marks, (c.px(x) - marks.get_width() // 2, c.px(y) - c.px(radius) - c.px(MARK_LENGTH)))
         if gauge.needle is None:
             return
-        degrees = round(gauge.needle * ARC_DEGREES * 4) / 4  # finer than can be seen, and often the same as before
-        c.surface.blit(self._ridden_arc(COLORS[gauge.words.role], half, degrees), corner)
         tip_x, tip_y = _on_circle(0, radius, degrees)
         c.dot(x + tip_x, y + tip_y, 21, BACKGROUND)
         c.dot(x + tip_x, y + tip_y, 16, INK)
+
+    def _band_marks(self, radius: int) -> pygame.Surface:
+        """A line across the arc at each end of the band, so that it can be seen on the ridden arc too.
+
+        On a clear image, centred, that begins `MARK_LENGTH` above the top of a circle of `radius`, in pixels.
+        """
+        c = self._canvas
+
+        def __draw() -> pygame.Surface:
+            over = 4
+            above, reach = c.px(MARK_LENGTH), c.px(MARK_LENGTH) / 2
+            _, lowest = _on_circle(0, radius - reach, BAND_DEGREES)
+            half, height = math.ceil(_on_circle(0, radius + reach, BAND_DEGREES)[0]) + above, above + radius + lowest
+            big = pygame.Surface((2 * half * over, math.ceil(height + above) * over), pygame.SRCALPHA)
+            big.fill((INK.r, INK.g, INK.b, 0))
+            thick = max(1.0, MARK_WIDTH * c.unit_px) / 2
+            for side in (-1, 1):
+                ends = [_on_circle(0, radius + out, BAND_DEGREES * side) for out in (-reach, reach)]
+                turn = math.radians(BAND_DEGREES * side)
+                across = (math.cos(turn) * thick, math.sin(turn) * thick)
+                corners = [
+                    (px + s * across[0], py + s * across[1])
+                    for (px, py), s in ((ends[0], -1), (ends[0], 1), (ends[1], 1), (ends[1], -1))
+                ]
+                pygame.draw.polygon(
+                    big, INK, [((px + half) * over, (py + radius + above) * over) for px, py in corners]
+                )
+            return pygame.transform.smoothscale_by(big, 1 / over)
+
+        return c.kept(("band marks", radius), __draw)
 
     def _ring(self, color: pygame.Color, half: int, band: bool = False) -> pygame.Surface:
         """The whole arc, with round ends, on a clear square of twice `half`; `band` marks what is in target."""

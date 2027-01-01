@@ -77,7 +77,7 @@ Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to 
 ### The screen
 
 The gauge shows your power against the target, which is always at twelve o'clock: the needle, its colour and the words
-(`On target`, `12 W under`) follow the last 3 s, and the large digits the latest reading. The green band is ±5%, and the
+(`On target`, `12 W under`) follow the last 3 s, and the large digits the latest reading. The green band between the two lines is ±5%, and the
 ends of the arc are 40% off. On the right are cadence, heart rate and speed; at the top each device, with its battery
 when it reports one, or why it dropped. If the trainer drops, the app reconnects and restores your target.
 
