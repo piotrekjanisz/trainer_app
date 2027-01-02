@@ -37,7 +37,7 @@ None of these formats describes resistance.
     steps and Extensions, unless the rider has set a newer one meanwhile.
   - A refused resistance is forgotten, and the ride goes back to what it was doing: following the workout in ERG, or
     resistance mode at the resistance last taken on. With a trainer that has not taken anything on yet, it follows the
-    workout in ERG.
+    workout in ERG, or stays in resistance mode if that trainer has no ERG.
   - A refused `e` goes back to resistance mode at the last resistance, until the rider presses `e` again. A new step's
     target refused while already following in ERG is different: the ride stays in ERG and tries the next step's.
 - **The workout clock follows the rider**: it starts on the first pedal stroke and pauses by itself when the rider

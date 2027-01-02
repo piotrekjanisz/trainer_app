@@ -4,7 +4,7 @@ Pure: time comes in as `at` on every call, and trainer writes go out as data (`n
 what the trainer took on (`write_finished`). No Bluetooth or screen here.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from trainer_app.riding.capabilities import Capabilities, Rejected
@@ -57,12 +57,24 @@ class View:
 
 
 @dataclass(frozen=True)
+class _Choice:
+    """What the rider chose during a workout, besides the intensity."""
+
+    follows_erg: bool = True  # the workout's targets, rather than riding at the last resistance
+    resistance_percent: float = 0.0  # the last resistance, which free-ride steps and Extensions are ridden at too
+
+    @property
+    def resistance(self) -> Resistance:
+        return Resistance(self.resistance_percent)
+
+
+@dataclass(frozen=True)
 class _InFlight:
     """A write the trainer has not answered yet, and what it was sent for."""
 
     write: Write
     wanted: Mode
-    follows_erg: bool
+    choice: _Choice
 
 
 class RideControl:
@@ -74,11 +86,10 @@ class RideControl:
         self._clock = RideClock()
         self._workout = workout  # at the rider's intensity
         self._workout_over = False  # Extensions are ridden, with the rider in manual control
-        self._follows_erg = True  # the workout's targets, rather than riding at the last resistance
-        self._followed_erg = True  # the same, as of the last target the trainer took on
-        self._resistance_percent = 0.0  # the rider's last resistance
-        self._taken_on_percent = 0.0  # the last one a trainer took on
-        self._asked: Mode | None = None  # what the workout last asked for, which is not asked again until it changes
+        self._choice = _Choice()
+        self._go_back_to = _Choice()  # when the trainer refuses the choice: the mode and resistance that last worked
+        # What the workout last asked for. It is not asked again until it changes, or the rider does something (None).
+        self._asked: Mode | None = None
         self._wanted: Mode = Free()
         self._confirmed: Mode = Free()  # the wanted mode, once the trainer took it on
         self._sent: Mode = Free()  # what the trainer was last sent
@@ -119,7 +130,7 @@ class RideControl:
     def target(self, mode: Erg | Resistance, at: float) -> None:
         """A target the rider typed; resistance during a workout keeps the workout running, as guidance."""
         if self._catch_up(at) is not None and isinstance(mode, Resistance):
-            self._choose(at, follows_erg=False, resistance_percent=mode.percent)
+            self._choose(at, _Choice(follows_erg=False, resistance_percent=mode.percent))
         else:
             self._wanted = mode
 
@@ -129,7 +140,9 @@ class RideControl:
             return True
         if not self._takes_power_targets:
             return Notice(NO_ERG_WORKOUT, "warning")
-        self._choose(at, follows_erg=True, resistance_percent=self._resistance_percent)
+        if not self._choice.follows_erg and self._confirmed == Free():  # no answer yet tells what to go back to
+            self._go_back_to = replace(self._go_back_to, follows_erg=False)
+        self._choose(at, replace(self._choice, follows_erg=True))
         return False
 
     def nudge_power(self, up: bool, at: float) -> None:
@@ -149,8 +162,8 @@ class RideControl:
         if workout is None:
             self._wanted = nudged_resistance(self._wanted, up, self._resistance_step_percent)
         else:
-            nudged = nudged_resistance(Resistance(self._resistance_percent), up, self._resistance_step_percent)
-            self._choose(at, self._follows_erg, nudged.percent)
+            nudged = nudged_resistance(self._choice.resistance, up, self._resistance_step_percent)
+            self._choose(at, replace(self._choice, resistance_percent=nudged.percent))
 
     def toggle_pause(self, at: float) -> None:
         """Space: pauses the clock, or resumes it."""
@@ -162,9 +175,9 @@ class RideControl:
         resistance = capabilities.resistance
         self._resistance_step_percent = 0.0 if resistance is None else resistance.step_percent
         self._takes_power_targets = capabilities.power is not None
-        if self._catch_up(at) is None or not self._follows_erg or self._takes_power_targets:
+        if self._catch_up(at) is None or not self._choice.follows_erg or self._takes_power_targets:
             return None
-        self._choose(at, follows_erg=False, resistance_percent=self._resistance_percent)
+        self._choose(at, replace(self._choice, follows_erg=False))
         return Notice(NO_ERG_WORKOUT, "warning")
 
     def trainer_lost(self) -> None:
@@ -184,11 +197,12 @@ class RideControl:
         self._catch_up(at)
         target = self._trainer_target(at)
         if (self._wanted, target) == (self._confirmed, self._sent):
-            self._followed_erg = self._follows_erg  # the trainer is already doing what the rider chose
+            # The trainer is already doing what the rider chose.
+            self._go_back_to = replace(self._go_back_to, follows_erg=self._choice.follows_erg)
             return None
         self._writes += 1
         write = Write(self._writes, target)
-        self._in_flight = _InFlight(write, self._wanted, self._follows_erg)
+        self._in_flight = _InFlight(write, self._wanted, self._choice)
         return write
 
     def write_finished(self, write: Write, applied: Mode | Rejected) -> Notice | None:
@@ -203,15 +217,15 @@ class RideControl:
         self._in_flight = None
         standing = self._wanted == sent.wanted  # nothing newer is wanted
         if isinstance(applied, Rejected):
-            self._refused(sent, standing)
+            self._refused(sent)
         else:
             self._sent = write.target
             self._confirmed = sent.wanted if applied == write.target else self._as_wanted(applied)
-            self._followed_erg = sent.follows_erg
+            self._go_back_to = replace(self._go_back_to, follows_erg=sent.choice.follows_erg)
             if isinstance(applied, Resistance):
-                self._taken_on_percent = applied.percent
-                if sent.wanted == Resistance(self._resistance_percent):
-                    self._resistance_percent = applied.percent
+                self._go_back_to = replace(self._go_back_to, resistance_percent=applied.percent)
+                if sent.wanted == self._choice.resistance:
+                    self._choice = replace(self._choice, resistance_percent=applied.percent)
         if standing:
             self._wanted = self._confirmed
         return Notice(applied.reason, "error") if isinstance(applied, Rejected) else None
@@ -257,33 +271,36 @@ class RideControl:
         elapsed_s = self._clock.elapsed_s(at)
         if self._workout.over(elapsed_s):
             self._workout_over = True
-            self._wanted = Resistance(self._resistance_percent)
+            self._wanted = self._choice.resistance
             return None
-        target_w = self._workout.target_w(elapsed_s) if self._follows_erg else None
-        asked = Resistance(self._resistance_percent) if target_w is None else Erg(target_w)
+        target_w = self._workout.target_w(elapsed_s) if self._choice.follows_erg else None
+        asked = self._choice.resistance if target_w is None else Erg(target_w)
         if asked != self._asked:
             self._asked = self._wanted = asked
         return self._workout
 
-    def _choose(self, at: float, follows_erg: bool, resistance_percent: float) -> None:
+    def _choose(self, at: float, choice: _Choice) -> None:
         """The rider's choice during a workout; asked of the trainer even when it was just refused."""
-        self._follows_erg = follows_erg
-        self._resistance_percent = resistance_percent
+        self._choice = choice
         self._asked = None
         self._catch_up(at)
 
-    def _refused(self, sent: _InFlight, standing: bool) -> None:
-        """Takes back the choice the trainer refused, so that the ride goes back to what it was doing."""
+    def _refused(self, sent: _InFlight) -> None:
+        """Takes back the choice the trainer refused, so that the ride goes back to what it was doing.
+
+        What the workout then asks for is sent next, unless it is what was just refused.
+        """
         if isinstance(sent.wanted, Erg):
-            if self._follows_erg and sent.follows_erg:  # stays in ERG when only a new step's target was refused
-                self._follows_erg = self._followed_erg
-        elif sent.wanted == Resistance(self._resistance_percent):
-            self._resistance_percent = self._taken_on_percent
-            if not self._follows_erg and self._takes_power_targets:
+            if self._choice.follows_erg and sent.choice.follows_erg:
+                # Back to resistance mode after `e`; still in ERG when only a new step's target was refused.
+                self._choice = replace(self._choice, follows_erg=self._go_back_to.follows_erg)
+        elif sent.wanted == self._choice.resistance:
+            self._choice = replace(self._choice, resistance_percent=self._go_back_to.resistance_percent)
+            if not self._choice.follows_erg and self._takes_power_targets:
                 nothing_taken_on = self._confirmed == Free()  # by this trainer
-                self._follows_erg = self._followed_erg = self._followed_erg or nothing_taken_on
-            if standing:  # a free-ride step holds the last target, rather than asking for another resistance
-                self._asked = Resistance(self._resistance_percent)
+                follows_erg = self._go_back_to.follows_erg or nothing_taken_on
+                self._choice = replace(self._choice, follows_erg=follows_erg)
+                self._go_back_to = replace(self._go_back_to, follows_erg=follows_erg)
 
     def _trainer_target(self, at: float) -> Mode:
         """The wanted mode, corrected by power match in ERG."""

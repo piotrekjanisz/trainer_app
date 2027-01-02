@@ -37,21 +37,17 @@ def _zones(scaled: ScaledWorkout) -> list[Zone | None]:
 
 
 def test_the_steps_are_listed_as_ridden_with_their_place_watts_and_zone() -> None:
-    workout = Workout(
-        "W",
-        (
-            Ramp(600, Watts(125), Watts(188), label="Warmup"),
-            Repeat(2, (Steady(240, Watts(262), label="Main set"), Steady(180, Watts(138), label="Main set"))),
-            FreeRide(300),
-        ),
-    )
-    assert ScaledWorkout(workout, ftp=250).view(0).steps == (
+    assert ScaledWorkout(THRESHOLD, ftp=250).view(0).steps == (
         StepView(0, 600, "Warmup", None, True, 125, 188, Zone.Z2),  # its middle, 156 W, is 62%
-        StepView(600, 840, "Main set", (1, 2), False, 262, 262, Zone.Z4),
-        StepView(840, 1020, "Main set", (1, 2), False, 138, 138, Zone.Z1),
-        StepView(1020, 1260, "Main set", (2, 2), False, 262, 262, Zone.Z4),
-        StepView(1260, 1440, "Main set", (2, 2), False, 138, 138, Zone.Z1),
-        StepView(1440, 1740, None, None, False, None, None, None),
+        StepView(600, 840, "Main set", (1, 4), False, 262, 262, Zone.Z4),
+        StepView(840, 1020, "Main set", (1, 4), False, 138, 138, Zone.Z1),
+        StepView(1020, 1260, "Main set", (2, 4), False, 262, 262, Zone.Z4),
+        StepView(1260, 1440, "Main set", (2, 4), False, 138, 138, Zone.Z1),
+        StepView(1440, 1680, "Main set", (3, 4), False, 262, 262, Zone.Z4),
+        StepView(1680, 1860, "Main set", (3, 4), False, 138, 138, Zone.Z1),
+        StepView(1860, 2100, "Main set", (4, 4), False, 262, 262, Zone.Z4),
+        StepView(2100, 2280, "Main set", (4, 4), False, 138, 138, Zone.Z1),
+        StepView(2280, 2580, None, None, False, None, None, None),
     )
 
 
@@ -112,7 +108,7 @@ def test_a_free_ride_step_has_no_target() -> None:
         (590, 10, True),
         (599.5, 1, True),
         (600, 240, False),
-        (2400, 180, False),  # a free-scaled step counts down too
+        (2400, 180, False),  # a free-ride step counts down too
         (2570, 10, True),  # and the last step warns too
     ],
 )

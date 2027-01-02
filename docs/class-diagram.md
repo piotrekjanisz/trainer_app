@@ -134,8 +134,7 @@ classDiagram
             -Mode wanted
             -Mode confirmed
             -Mode sent
-            -bool follows_erg
-            -float resistance_percent
+            -choice: in ERG or not, last resistance
             +record(source, sample, at)
             +tick(at)
             +target(mode, at)
