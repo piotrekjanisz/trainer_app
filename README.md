@@ -10,7 +10,7 @@ Ride any Bluetooth FTMS smart trainer in two modes:
 With [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
-uv run trainer_app                          # connects to your devices, or lets you choose them the first time
+uv run trainer_app                          # a 30-minute free ride; lets you choose your devices the first time
 uv run trainer_app --demo                   # simulated trainer, strap and power meter, no Bluetooth needed
 uv run trainer_app --workout threshold.txt  # ride a workout (see Workouts below)
 ```
@@ -74,6 +74,13 @@ Python instead, running `uv tool install <\\wsl.localhost path to this directory
 
 Close Zwift, MyETraining and other apps first: an FTMS trainer gives control to one app at a time.
 
+### The default ride
+
+Without `--workout` you ride `Free ride`: 30 minutes without a target, which then goes on in 5-minute
+[Extensions](#workouts) for as long as you like. It starts in resistance mode at 0%, and you are in **manual control**:
+up and down change the resistance, `r` asks for one, and `e` asks for watts, which the trainer then holds in ERG. A trainer
+without resistance control has no target until you type watts.
+
 ### The screen
 
 The gauge shows your power against the target, which is always at twelve o'clock: the needle, its colour and the words
@@ -82,12 +89,13 @@ ends of the arc are 40% off. On the right are cadence and heart rate; at the top
 when it reports one, or why it dropped. If the trainer drops, the app reconnects and restores your target.
 
 The strip along the bottom is the whole ride: the power ridden, over the workout's steps in the colours of their power
-zones (which need your FTP). Without a workout it starts 10 minutes wide. It grows by 5 minutes each time you reach its
-end.
+zones (which need your FTP). It grows by 5 minutes each time you reach its end.
 
 The clock starts on your first pedal stroke. It stops by itself 3 s after your cadence drops under 20 rpm, and goes on
 when you pedal. `space` pauses it: press it again to go on, or stop pedalling for 3 s and start again. It also resumes a
 clock that stopped by itself. While the clock is stopped, a bright label under the time says how to go on. The trainer keeps its target meanwhile.
+
+In a step without a target, such as the default ride:
 
 | Key | |
 |---|---|
@@ -100,7 +108,7 @@ clock that stopped by itself. While the clock is stopped, a bright label under t
 | `d` | the device picker (see [Choosing devices](#choosing-devices)) |
 | `f` | full screen |
 | Esc | close a dialog, or else leave full screen |
-| `q` | disconnect and quit; asks first while a started workout has steps left |
+| `q` | disconnect and quit; asks first once you have started, until the ride's planned steps are done |
 
 Each has a button too, except for `d` (press the devices), Esc and `q` (close the window). The arrows show
 only while they have something to change. The ride's keys do nothing while a dialog is open.
@@ -132,26 +140,30 @@ Cooldown
 If the file cannot be ridden, the app stops at start and says why, before connecting to anything.
 
 The workout starts in ERG: the first step's target goes to the trainer as soon as it connects. Each target goes
-through power match like any other, and ramps move the target about once a second. A `freeride` step puts the
-trainer in resistance mode at your last resistance (0% if you set none), and goes back to ERG after it. A trainer
-that takes no power targets rides the whole workout in resistance mode, with a notice saying so.
+through power match like any other, and ramps move the target about once a second. A trainer that takes no power targets
+rides the whole workout in resistance mode, with a notice saying so.
 
-| Key, during a workout | |
+A `freeride` step puts the trainer in resistance mode at your last resistance (0% if you set none) and you in manual
+control, with the keys of [the default ride](#the-default-ride). Your own watts or resistance hold through any
+`freeride` steps that follow, until the next step with a target, which is ridden as you rode the workout before: in
+ERG, or in resistance mode if you had pressed `r` during a step with a target. A trainer without resistance control keeps
+the watts of the step before, for you to change.
+
+| Key, in a step with a target | |
 |---|---|
-| left / right | intensity +-1% (50-150%, 100% at every start), which scales every target: also in resistance mode, and in a `freeride` step for the steps to come |
-| up / down | in resistance mode or a `freeride` step: resistance, as without a workout |
+| left / right | intensity +-1% (50-150%, 100% at every start), which scales every target: also in resistance mode |
+| up / down | in resistance mode: resistance, as in a step without a target |
 | `r` | resistance mode: type the percentage; the workout keeps running and shows its target as guidance |
 | `e` | back to ERG at the workout's target (nothing to type) |
-| `space`, `m`, `d`, `f`, `q` | as without a workout |
+| `space`, `m`, `d`, `f`, `q` | as in a step without a target |
 
 There is no key to skip a step: it is too easy to press by mistake.
 
-On the left are the current step, the time left in it (in the warning colour in its last 10 s, so that the next step
-does not catch you out), and the next step.
+On the left are the current step, the time left in it (in the warning colour in its last 10 s when it or the next
+step has a target, so that the change does not catch you out), and the next step.
 
-When the workout runs out, the app adds a 5-minute **Extension**, and another each time one runs out. You ride it at
-your last resistance (0% if you set none), in manual control: up and down change the resistance, and `e` asks for watts,
-which left and right then change by 5 W and which hold across later Extensions. The ride is not recorded.
+When the workout runs out, the app adds a 5-minute **Extension**, and another each time one runs out. It is
+ridden like a `freeride` step, and your own watts or resistance hold across later Extensions. The ride is not recorded.
 
 ## Develop
 

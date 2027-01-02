@@ -27,7 +27,7 @@ from trainer_app.gui.screen import (
 from trainer_app.gui.strip import power_lines, span_s, top_w
 from trainer_app.riding.readings import Source
 from trainer_app.riding.ride_control import IN_TARGET_MARGIN, Notice, View
-from trainer_app.riding.scaled_workout import StepView, WorkoutView
+from trainer_app.riding.scaled_workout import StepView
 from trainer_app.workouts.power_zone import Zone
 
 BACKGROUND = pygame.Color("#0E1116")
@@ -328,8 +328,7 @@ class Drawing:
         c = self._canvas
         rect = c.rect(x, y, width, STRIP_HEIGHT)
         span = span_s(view.elapsed_s, view.workout)
-        intensity = None if view.workout is None else view.workout.intensity_percent
-        key = (int(view.elapsed_s), len(view.power_history), intensity, rect.size)
+        key = (int(view.elapsed_s), len(view.power_history), view.workout.intensity_percent, rect.size)
         if self._strip is None or self._strip[0] != key:
             self._strip = (key, self._strip_image(view, rect.size, span))
         c.surface.blit(self._strip[1], rect)
@@ -341,11 +340,7 @@ class Drawing:
         stroke_px = max(2, round(2 * self._canvas.unit_px))
         top = top_w(view.power_history, view.workout)
         scale = (size[1] - 2 * stroke_px) / top
-        if view.workout is None:
-            image = pygame.Surface(size)
-            image.fill(BACKGROUND)
-        else:
-            image = self._blocks_image(view, view.workout, size, span, scale).copy()
+        image = self._blocks_image(view, size, span, scale).copy()
         for line in power_lines(view.power_history, span, size[0]):
             points = [(x, size[1] - watts * scale) for x, watts in line]
             if len(points) == 1:
@@ -354,10 +349,9 @@ class Drawing:
                 pygame.draw.aalines(image, INK, False, [(x, y + row) for x, y in points])
         return image
 
-    def _blocks_image(
-        self, view: View, workout: WorkoutView, size: tuple[int, int], span: int, scale: float
-    ) -> pygame.Surface:
+    def _blocks_image(self, view: View, size: tuple[int, int], span: int, scale: float) -> pygame.Surface:
         """The workout's steps. Slower to draw than the line, but they seldom change."""
+        workout = view.workout
         ridden = sum(step.end_s <= view.elapsed_s for step in workout.steps)
         key = (ridden, workout.intensity_percent, size, span, scale)
         if self._blocks is None or self._blocks[0] != key:

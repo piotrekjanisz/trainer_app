@@ -5,6 +5,7 @@ import pytest
 
 from trainer_app.cli import demo_connectors, load_workout, wanted_workout
 from trainer_app.riding.readings import Source
+from trainer_app.workouts.workout import FreeRide, Workout
 
 
 async def test_demo_connects_to_a_simulated_trainer_strap_and_power_meter() -> None:
@@ -47,6 +48,10 @@ def test_a_workout_that_cannot_be_ridden_stops_the_app_saying_why(
     path.write_text(text)
     with pytest.raises(SystemExit, match=f"^{re.escape(f'{path}: {message}')}$"):
         load_workout(path, ftp)
+
+
+def test_without_a_workout_file_the_ride_is_a_30_minute_free_ride_which_needs_no_ftp() -> None:
+    assert load_workout(None, ftp=None) == Workout("Free ride", (FreeRide(1800, label="Free ride"),))
 
 
 def test_a_missing_workout_file_stops_the_app(tmp_path: Path) -> None:

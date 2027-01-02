@@ -1,4 +1,4 @@
-"""The workout clock: the time ridden, with or without a workout. Cadence and time in; no Bluetooth or screen here."""
+"""The workout clock: the time ridden. Cadence and time in; no Bluetooth or screen here."""
 
 PEDALLING_RPM = 20
 STOP_AFTER_S = 3.0  # without pedalling, the clock stops this long after the last pedal stroke

@@ -18,7 +18,7 @@ from trainer_app.ride import Ride
 from trainer_app.riding.readings import Source
 from trainer_app.riding.scaled_workout import ScaledWorkout
 from trainer_app.workouts import intervals_text
-from trainer_app.workouts.workout import Workout
+from trainer_app.workouts.workout import DEFAULT_RIDE, Workout
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -27,7 +27,10 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         "--demo", action="store_true", help="ride a simulated trainer, strap and power meter, without Bluetooth"
     )
     parser.add_argument(
-        "--workout", type=Path, metavar="FILE", help="ride this workout, written in intervals.icu's workout text"
+        "--workout",
+        type=Path,
+        metavar="FILE",
+        help="ride this workout, written in intervals.icu's workout text, rather than a 30-minute free ride",
     )
     return parser.parse_args(argv)
 
@@ -37,8 +40,10 @@ def wanted_workout(argv: list[str] | None = None) -> Path | None:
     return workout
 
 
-def load_workout(path: Path, ftp: int | None) -> Workout:
-    """The workout in watts; stops the app, saying why, when it cannot be ridden."""
+def load_workout(path: Path | None, ftp: int | None) -> Workout:
+    """The workout in watts, or the default ride without a file; stops the app, saying why, when it cannot be ridden."""
+    if path is None:
+        return DEFAULT_RIDE
     try:
         return intervals_text.read(path).in_watts(ftp)
     except OSError as error:
@@ -63,8 +68,7 @@ def main() -> None:
         settings = read_settings(config_path(os.environ, windows))
     except ConfigError as error:
         raise SystemExit(error) from None
-    path = wanted_workout()
-    workout = None if path is None else ScaledWorkout(load_workout(path, settings.ftp), settings.ftp)
+    workout = ScaledWorkout(load_workout(wanted_workout(), settings.ftp), settings.ftp)
     arguments = _arguments(None)
     if arguments.demo:  # never reads or writes the remembered devices
         rig = Rig.fixed(demo_connectors())

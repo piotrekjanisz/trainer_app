@@ -30,9 +30,20 @@ None of these formats describes resistance.
   when a power meter is sending). In resistance mode the rider sets the resistance, and the app shows the target next
   to the power being ridden, green when in target (3 s average within ±5%). Working out a resistance from a power
   target would need a model of each trainer and of the rider's cadence, which the app does not have.
-- **A free-ride step in an ERG workout** puts the trainer in resistance mode at the rider's last resistance, and goes
-  back to ERG after it, as a trainer cannot be left without a target.
-- **What the trainer does not take on does not come back later** (added on 2027-01-01). During a workout:
+- **Every ride is a workout** (added on 2027-01-02). Without `--workout` the app rides one free-ride step of 30 minutes
+  that it builds itself, and then Extensions. Riding with and without a workout were two modes of operation that every
+  part of the app had to tell apart. The length is fixed: neither a flag nor a setting.
+- **Steps without a target are ridden in manual control** (changed on 2027-01-02): free-ride steps, the default ride and
+  Extensions alike. After a step with a target they start in resistance mode at the rider's last resistance, as a trainer
+  cannot be left without a target; the rider can change that, or type watts of their own. What they choose carries on
+  through further steps without a target and ends with the next step that has one, which is ridden as the workout was
+  before: in ERG, or in resistance mode if the rider chose that during a step with a target. Before, `e` did nothing in a
+  free-ride step and a resistance typed there kept the rider in resistance mode afterwards, so there were two kinds of
+  free ride, and a default ride made of such a step would have had no ERG. Manual control in the default ride
+  only was rejected for the same reason.
+- **A trainer without resistance control is not sent a resistance the rider did not ask for** (added on 2027-01-02): in a
+  step without a target it keeps the watts it holds, or has no target until the rider types watts.
+- **What the trainer does not take on does not come back later** (added on 2027-01-01). In steps with a target:
   - A clamped resistance: the value the trainer took on becomes the rider's last resistance, also for later free-ride
     steps and Extensions, unless the rider has set a newer one meanwhile.
   - A refused resistance is forgotten, and the ride goes back to what it was doing: following the workout in ERG, or
@@ -40,17 +51,20 @@ None of these formats describes resistance.
     workout in ERG, or stays in resistance mode if that trainer has no ERG.
   - A refused `e` goes back to resistance mode at the last resistance, until the rider presses `e` again. A new step's
     target refused while already following in ERG is different: the ride stays in ERG and tries the next step's.
+
+  In steps without a target (added on 2027-01-02), a refused target goes back to the last one the trainer took on, or to
+  the last resistance if it has taken on none. That never changes how the steps with a target are ridden.
 - **The workout clock follows the rider**: it starts on the first pedal stroke and pauses by itself when the rider
   stops pedalling, as well as on `space`. The trainer keeps its target while paused, so nothing changes under the
   rider when they stop briefly.
 - **The rider stays in control without editing the workout**: left and right change the intensity (1% steps, 50-150%),
-  up and down the resistance in resistance mode and free-ride steps, `r` and `e` switch between resistance and ERG
-  while the workout keeps running. There is no key to skip a step: it is too easy to press by mistake mid-interval.
+  up and down the resistance in resistance mode, `r` and `e` switch between resistance and ERG
+  while the workout keeps running. The intensity changes only during steps with a target (changed on 2027-01-02): in the
+  others, left and right change the rider's own watts. There is no key to skip a step: it is too easy to press by mistake mid-interval.
 - **After the workout come Extensions** (changed on 2026-12-29, with the graphical screen): 5-minute steps without a
-  target, one after another, ridden like a free-ride step at the rider's last resistance. Before, the trainer held the
-  workout's last target, which after a hard last step kept the rider at it. The rider is in manual control: a
-  resistance or watts of their own hold across Extensions, and the intensity no longer applies.
-- **Loaded with `--workout FILE`.** No library, no picker, no editor, no recording of the ride.
+  target, one after another, ridden like any free-ride step. Before, the trainer held the
+  workout's last target, which after a hard last step kept the rider at it.
+- **Loaded with `--workout FILE`**, or else the default ride. No library, no picker, no editor, no recording of the ride.
 
 ## Consequences
 

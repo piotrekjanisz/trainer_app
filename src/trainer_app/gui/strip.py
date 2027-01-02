@@ -4,22 +4,20 @@ from collections.abc import Sequence
 
 from trainer_app.riding.scaled_workout import WorkoutView
 
-FREE_SPAN_S = 600  # to start with, without a workout
 GROWTH_S = 300  # each time the clock reaches the strip's end
 LEAST_TOP_W = 100.0
 
 
-def span_s(elapsed_s: float, workout: WorkoutView | None) -> int:
+def span_s(elapsed_s: float, workout: WorkoutView) -> int:
     """The time the whole strip stands for, which is always the whole ride."""
-    first_s = FREE_SPAN_S if workout is None else workout.duration_s
+    first_s = workout.duration_s
     return first_s if elapsed_s < first_s else first_s + (int(elapsed_s - first_s) // GROWTH_S + 1) * GROWTH_S
 
 
-def top_w(history: Sequence[float | None], workout: WorkoutView | None) -> float:
+def top_w(history: Sequence[float | None], workout: WorkoutView) -> float:
     """The highest power on it, ridden or planned."""
     ridden = max((watts for watts in history if watts is not None), default=0.0)
-    steps = () if workout is None else workout.steps
-    planned = max((max(step.from_w or 0, step.to_w or 0) for step in steps), default=0)
+    planned = max((max(step.from_w or 0, step.to_w or 0) for step in workout.steps), default=0)
     return max(LEAST_TOP_W, ridden, planned)
 
 
