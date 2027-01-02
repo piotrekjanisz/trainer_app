@@ -44,7 +44,7 @@ class Ride:
         self.timeline.append(dict(self._rig.statuses))
 
     def session(self, source: Source) -> Session:
-        async def __use(client: GattClient, describe_device: Callable[[str], None]) -> None:
+        async def __use(client: GattClient, report_battery: Callable[[int], None]) -> None:
             self.timeline.append(("started", source))
             try:
                 await asyncio.Event().wait()

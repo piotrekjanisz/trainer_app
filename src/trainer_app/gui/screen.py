@@ -260,8 +260,8 @@ def _device(label: str, status: Status | None) -> DeviceLine:
             return DeviceLine(Role.MUTED, label, "Not chosen", "")
         case Looking():
             return DeviceLine(Role.WARNING, label, "Looking…", "")
-        case Connected(name, _, details):
-            battery = details.removeprefix("battery ") if details.startswith("battery ") else ""
+        case Connected(name, _, battery_percent):
+            battery = "" if battery_percent is None else f"{battery_percent}%"
             return DeviceLine(Role.GOOD, label, name, battery)
         case Retrying(reason):
             return DeviceLine(Role.ERROR, f"{label}, retrying", reason, "")

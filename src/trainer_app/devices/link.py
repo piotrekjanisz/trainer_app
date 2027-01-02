@@ -19,7 +19,7 @@ class Looking:
 class Connected:
     name: str
     address: str
-    details: str = ""
+    battery_percent: int | None = None  # None when the device reports none
 
 
 @dataclass(frozen=True)
@@ -29,8 +29,8 @@ class Retrying:
 
 Status = Looking | Connected | Retrying
 
-# Uses a connected device until cancelled; the second argument updates the details shown for it.
-Session = Callable[[GattClient, Callable[[str], None]], Awaitable[None]]
+# Uses a connected device until cancelled; the second argument reports its battery level, in percent.
+Session = Callable[[GattClient, Callable[[int], None]], Awaitable[None]]
 
 
 async def stay_connected(
@@ -50,10 +50,10 @@ async def _use_once(connector: Connector, session: Session, report: Callable[[St
         async with connector(dropped.set) as client:
             report(Connected(client.name, client.address))
 
-            def __describe(details: str) -> None:
-                report(Connected(client.name, client.address, details))
+            def __report_battery(percent: int) -> None:
+                report(Connected(client.name, client.address, percent))
 
-            using = asyncio.ensure_future(session(client, __describe))
+            using = asyncio.ensure_future(session(client, __report_battery))
             watching = asyncio.ensure_future(dropped.wait())
             try:
                 await asyncio.wait({using, watching}, return_when=asyncio.FIRST_COMPLETED)

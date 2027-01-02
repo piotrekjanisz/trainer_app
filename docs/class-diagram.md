@@ -309,7 +309,7 @@ classDiagram
         }
         class TrainerSession {
             +wake()
-            +use(client, describe_device)
+            +use(client, report_battery)
         }
         class sensor_session {
             <<function>>
@@ -323,7 +323,11 @@ classDiagram
             <<union>>
         }
         class Looking
-        class Connected
+        class Connected {
+            +str name
+            +str address
+            +int | None battery_percent
+        }
         class Retrying
         class DeviceError
         class DeviceNotFound

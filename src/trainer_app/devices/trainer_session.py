@@ -36,10 +36,11 @@ class TrainerSession:
         """The wanted target may have changed; safe to call while disconnected."""
         self._wake.set()
 
-    async def use(self, client: GattClient, describe_device: Callable[[str], None]) -> None:
+    async def use(self, client: GattClient, report_battery: Callable[[int], None]) -> None:
         """A link.Session: takes control of the trainer, then sends it the wanted target until cancelled.
 
-        Targets go out one at a time, always the latest, so rapid wakes collapse into few writes.
+        Targets go out one at a time, always the latest, so rapid wakes collapse into few writes. The trainer's battery
+        level is never reported: the app shows one for sensors only (ADR 0001).
         """
 
         def __on_data(data: ftms.IndoorBikeData) -> None:
