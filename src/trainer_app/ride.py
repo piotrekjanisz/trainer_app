@@ -20,13 +20,7 @@ MATCH_PERIOD_S = 1.0  # power match learns, a workout moves on, and stale readin
 
 
 class RideListener(Protocol):
-    """The front end: paints the ride and shows the rider its notices."""
-
-    def ride_changed(self) -> None:
-        """Something in view() may have changed: repaint the ride."""
-
-    def devices_changed(self) -> None:
-        """A device's status changed, or a device was swapped: repaint the devices (and an open picker)."""
+    """The front end: shows the rider the ride's notices. Nothing tells it to repaint: it looks at the ride afresh."""
 
     def tell(self, notice: Notice) -> None:
         """Show this to the rider. Every notice of the ride comes through here; never called with None."""
@@ -50,7 +44,7 @@ class Ride:
         self._now = now
         self._tick_s = tick_s
         self._control = RideControl(now(), workout)
-        self._trainer = TrainerSession(self._control, self._receive(Source.TRAINER), self._trainer_changed, now)
+        self._trainer = TrainerSession(self._control, self._receive(Source.TRAINER), self._tell, now)
         self._listener: RideListener | None = None
 
     async def run(self, listener: RideListener) -> Never:
@@ -62,7 +56,7 @@ class Ride:
             while True:
                 await asyncio.sleep(self._tick_s)
                 self._control.tick(self._now())
-                self._changed()
+                self._trainer.wake()
 
     def view(self) -> View:
         return self._control.view(self._now())
@@ -70,34 +64,34 @@ class Ride:
     def target(self, mode: Erg | Resistance) -> None:
         """A target the rider typed."""
         self._control.target(mode, self._now())
-        self._changed()
+        self._trainer.wake()
 
     def nudge_power(self, up: bool) -> None:
         """Left and right: the watts in ERG, or during a workout the intensity; nothing when not adjustable."""
         self._control.nudge_power(up, self._now())
-        self._changed()
+        self._trainer.wake()
 
     def nudge_resistance(self, up: bool) -> None:
         """Up and down: the resistance, in resistance mode or a free-ride step; nothing when not adjustable."""
         self._control.nudge_resistance(up, self._now())
-        self._changed()
+        self._trainer.wake()
 
     def erg(self) -> bool:
         """`e`: True when the rider is to be asked for watts; during a workout, follows it in ERG again."""
         answer = self._control.erg(self._now())
         if isinstance(answer, Notice):
             self._tell(answer)
-        self._changed()
+        self._trainer.wake()
         return answer is True
 
     def toggle_pause(self) -> None:
         """Space: pauses the clock, or resumes it."""
         self._control.toggle_pause(self._now())
-        self._changed()
+        self._trainer.wake()
 
     def toggle_power_match(self) -> None:
         self._control.toggle_power_match()
-        self._changed()
+        self._trainer.wake()
 
     def choose(self, source: Source, device: KnownDevice | None) -> None:
         """A pick in the device picker; see `Rig.choose`."""
@@ -125,9 +119,6 @@ class Ride:
         the trainer finds nothing new to send, so the wake costs no write.
         """
         self._trainer.wake()
-        if self._listener is not None:
-            self._listener.devices_changed()
-            self._listener.ride_changed()
 
     def session(self, source: Source) -> Session:
         """For the rig."""
@@ -135,26 +126,12 @@ class Ride:
             return self._trainer.use
         return sensors.session(SENSORS[source].start, self._receive(source), self._now)
 
-    def _changed(self) -> None:
-        """After anything that may change the trainer's target: has the trainer take it on, and repaints."""
-        self._trainer.wake()
-        if self._listener is not None:
-            self._listener.ride_changed()
-
     def _tell(self, notice: Notice | None) -> None:
         if notice is not None and self._listener is not None:
             self._listener.tell(notice)
 
-    def _trainer_changed(self, notice: Notice | None) -> None:
-        """The ride changed through the trainer: on connecting, after a write, or on losing it."""
-        self._tell(notice)
-        if self._listener is not None:
-            self._listener.ride_changed()
-
     def _receive(self, source: Source) -> Callable[[Sample], None]:
         def __receive(sample: Sample) -> None:
-            self._control.record(source, sample, self._now())
-            if self._listener is not None:  # a sample never moves the trainer's target, so it never wakes the trainer
-                self._listener.ride_changed()
+            self._control.record(source, sample, self._now())  # never moves the trainer's target: no need to wake it
 
         return __receive

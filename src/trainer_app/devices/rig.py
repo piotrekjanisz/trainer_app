@@ -24,7 +24,7 @@ class SwapListener(Protocol):
 
 
 class RigListener(Protocol):
-    """Told whenever the statuses may read differently, to show them again."""
+    """Told whenever the statuses may read differently."""
 
     def rig_changed(self) -> None:
         """Called on every status change of any device, and after every swap, once `device_swapped` has been called.

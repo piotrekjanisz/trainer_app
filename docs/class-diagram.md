@@ -36,8 +36,6 @@ classDiagram
             +pressable
             +full_screen
             +notices()
-            +ride_changed()
-            +devices_changed()
             +tell(notice)
         }
         class Drawing {
@@ -112,8 +110,6 @@ classDiagram
         }
         class RideListener {
             <<protocol>>
-            +ride_changed()
-            +devices_changed()
             +tell(notice)
         }
     }

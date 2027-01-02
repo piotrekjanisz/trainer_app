@@ -21,14 +21,14 @@ class TrainerSession:
         self,
         control: RideControl,
         on_sample: Callable[[Sample], None],
-        on_ride_changed: Callable[[Notice | None], None],
+        on_notice: Callable[[Notice], None],
         now: Callable[[], float] = time.monotonic,
     ) -> None:
-        """`on_sample` gets each Indoor Bike Data packet; `on_ride_changed` follows each change to `control` made
-        through the trainer (on connect, after each write, on loss), with a notice for the rider, if any."""
+        """`on_sample` gets each Indoor Bike Data packet; `on_notice` gets what the rider is to be told,
+        on connecting or after a write."""
         self._control = control
         self._on_sample = on_sample
-        self._on_ride_changed = on_ride_changed
+        self._on_notice = on_notice
         self._now = now
         self._wake = asyncio.Event()
 
@@ -47,14 +47,17 @@ class TrainerSession:
             self._on_sample(Sample(data.power_w, data.cadence_rpm, data.heart_rate_bpm))
 
         trainer = await Trainer.connect(client, __on_data)
-        self._on_ride_changed(self._control.trainer_connected(trainer.capabilities, self._now()))
+        self._tell(self._control.trainer_connected(trainer.capabilities, self._now()))
         try:
             while True:
                 self._wake.clear()
                 while (write := self._control.next_write(self._now())) is not None:
                     applied = await trainer.apply(write.target)
-                    self._on_ride_changed(self._control.write_finished(write, applied))
+                    self._tell(self._control.write_finished(write, applied))
                 await self._wake.wait()
         finally:
             self._control.trainer_lost()
-            self._on_ride_changed(None)
+
+    def _tell(self, notice: Notice | None) -> None:
+        if notice is not None:
+            self._on_notice(notice)

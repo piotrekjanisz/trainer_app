@@ -149,15 +149,8 @@ class RideWindow:
         """Where what can be pressed is, in pixels; only the dialog's while there is one."""
         return self._drawing.pressable
 
-    # For the ride. Every frame looks at the ride afresh, so there is nothing to do when it changes.
-
-    def ride_changed(self) -> None:
-        pass
-
-    def devices_changed(self) -> None:
-        pass
-
     def tell(self, notice: Notice) -> None:
+        """For the ride."""
         self._notices = [*self._notices, (self._now() + NOTICE_S, notice)][-MOST_NOTICES:]
 
     def notices(self) -> tuple[Notice, ...]:
