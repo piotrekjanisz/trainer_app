@@ -52,8 +52,10 @@ None of these formats describes resistance.
   - A refused `e` goes back to resistance mode at the last resistance, until the rider presses `e` again. A new step's
     target refused while already following in ERG is different: the ride stays in ERG and tries the next step's.
 
-  In steps without a target (added on 2027-01-02), a refused target goes back to the last one the trainer took on, or to
-  the last resistance if it has taken on none. That never changes how the steps with a target are ridden.
+  In steps without a target (added on 2027-01-02), a refused target goes back to the last one the trainer took on. It goes
+  back to the last resistance instead if the trainer has taken on none, or if the rider has chosen nothing since the last
+  step with a target: that step's target is over. A refusal never changes how the steps with a target are ridden, except
+  that an `r` from such a step, sent only once the next one had begun, is taken back as above.
 - **The workout clock follows the rider**: it starts on the first pedal stroke and pauses by itself when the rider
   stops pedalling, as well as on `space`. The trainer keeps its target while paused, so nothing changes under the
   rider when they stop briefly.

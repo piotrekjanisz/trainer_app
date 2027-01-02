@@ -75,7 +75,7 @@ class _InFlight:
     write: Write
     wanted: Mode
     choice: _Choice
-    manual: bool  # it says nothing of how the rider rides the steps with a target
+    manual: bool  # sent in a step without a target
 
 
 class RideControl:
@@ -230,7 +230,8 @@ class RideControl:
         else:
             self._sent = write.target
             self._confirmed = sent.wanted if applied == write.target else self._as_wanted(applied)
-            if not sent.manual:
+            # In manual control only a resistance tells: that resistance mode, chosen in the step before, works.
+            if not sent.manual or (isinstance(applied, Resistance) and not sent.choice.follows_erg):
                 self._go_back_to = replace(self._go_back_to, follows_erg=sent.choice.follows_erg)
             if isinstance(applied, Resistance):
                 self._go_back_to = replace(self._go_back_to, resistance_percent=applied.percent)
@@ -330,9 +331,10 @@ class RideControl:
                 self._choice = replace(self._choice, follows_erg=self._go_back_to.follows_erg)
         elif sent.wanted == self._choice.resistance:
             self._choice = replace(self._choice, resistance_percent=self._go_back_to.resistance_percent)
-            if not self._choice.follows_erg and not sent.manual and self._takes_power_targets:
-                in_resistance_mode = isinstance(self._confirmed, Resistance)  # this trainer, by now
-                follows_erg = self._go_back_to.follows_erg or not in_resistance_mode
+            if not self._choice.follows_erg and self._takes_power_targets:
+                # In manual control the trainer may simply be at the rider's own watts, which tells nothing.
+                never_in_resistance_mode = not sent.manual and not isinstance(self._confirmed, Resistance)
+                follows_erg = self._go_back_to.follows_erg or never_in_resistance_mode
                 self._choice = replace(self._choice, follows_erg=follows_erg)
                 self._go_back_to = replace(self._go_back_to, follows_erg=follows_erg)
 

@@ -136,6 +136,7 @@ classDiagram
             -Mode confirmed
             -Mode sent
             -choice: in ERG or not, last resistance
+            -manual: in a step without a target
             +record(source, sample, at)
             +tick(at)
             +target(mode, at)

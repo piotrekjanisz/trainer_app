@@ -1085,6 +1085,36 @@ def test_a_resistance_typed_in_a_free_ride_step_and_refused_in_the_next_step_lea
     assert bike.written == [Erg(300), Resistance(0)]
 
 
+def _r_sent_only_once_a_free_ride_step_has_begun() -> tuple[RideControl, Bike]:
+    """The rider asked for 40% in the step before, while the trainer was away."""
+    control = _connected(workout=MIXED)
+    bike = Bike(control)
+    bike.ride(0, 1)
+    control.trainer_lost()
+    control.target(Resistance(40), at=1)
+    _pedal(control, 2, 3)
+    control.trainer_connected(TRAINER, at=3)
+    bike.written.clear()
+    return control, bike
+
+
+def test_an_r_sent_only_once_a_free_ride_step_has_begun_and_refused_goes_back_to_following_in_erg() -> None:
+    control, bike = _r_sent_only_once_a_free_ride_step_has_begun()
+    assert _refuse(control, 3) == Resistance(40)
+    bike.ride(4, 7)
+    assert bike.written == [Resistance(0), Erg(300)]
+
+
+def test_an_r_taken_on_in_a_free_ride_step_stands_when_a_later_resistance_is_refused_there() -> None:
+    control, bike = _r_sent_only_once_a_free_ride_step_has_begun()
+    bike.settle(3)
+    control.target(Resistance(60), at=3)
+    assert _refuse(control, 3) == Resistance(60)
+    bike.ride(4, 7)
+    assert bike.written == [Resistance(40)]
+    assert (_wanted(control, 7), control.view(7).target_w) == (Resistance(40), 300)
+
+
 def test_a_trainer_that_refuses_a_workouts_resistance_after_the_riders_own_watts_follows_it_in_erg() -> None:
     control = _connected(workout=MIXED)
     bike = Bike(control)
