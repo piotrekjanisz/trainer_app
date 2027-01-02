@@ -32,6 +32,14 @@ None of these formats describes resistance.
   target would need a model of each trainer and of the rider's cadence, which the app does not have.
 - **A free-ride step in an ERG workout** puts the trainer in resistance mode at the rider's last resistance, and goes
   back to ERG after it, as a trainer cannot be left without a target.
+- **What the trainer does not take on does not come back later** (added on 2027-01-01). During a workout:
+  - A clamped resistance: the value the trainer took on becomes the rider's last resistance, also for later free-ride
+    steps and Extensions, unless the rider has set a newer one meanwhile.
+  - A refused resistance is forgotten, and the ride goes back to what it was doing: following the workout in ERG, or
+    resistance mode at the resistance last taken on. With a trainer that has not taken anything on yet, it follows the
+    workout in ERG, or stays in resistance mode if that trainer has no ERG.
+  - A refused `e` goes back to resistance mode at the last resistance, until the rider presses `e` again. A new step's
+    target refused while already following in ERG is different: the ride stays in ERG and tries the next step's.
 - **The workout clock follows the rider**: it starts on the first pedal stroke and pauses by itself when the rider
   stops pedalling, as well as on `space`. The trainer keeps its target while paused, so nothing changes under the
   rider when they stop briefly.

@@ -27,7 +27,7 @@ from trainer_app.gui.screen import (
 from trainer_app.gui.strip import power_lines, span_s, top_w
 from trainer_app.riding.readings import Source
 from trainer_app.riding.ride_control import IN_TARGET_MARGIN, Notice, View
-from trainer_app.riding.workout_ride import StepView, WorkoutView
+from trainer_app.riding.scaled_workout import StepView, WorkoutView
 from trainer_app.workouts.power_zone import Zone
 
 BACKGROUND = pygame.Color("#0E1116")

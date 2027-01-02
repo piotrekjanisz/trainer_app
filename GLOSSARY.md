@@ -59,6 +59,9 @@ no other repeat.
 **Free ride**: riding with no target: the app's mode before the rider picks one, and a workout step without a target.
 A free-ride step in an ERG workout puts the trainer in resistance mode at the rider's last resistance.
 
+**Last resistance**: the resistance the rider last set, as the trainer took it on: clamped to its range, and not one it
+refused; 0% until one is set. Free-ride steps and Extensions are ridden at it.
+
 **FTP**: functional threshold power, in watts, set in the config file. A target given as % FTP is
 turned into watts with it when the workout is loaded.
 

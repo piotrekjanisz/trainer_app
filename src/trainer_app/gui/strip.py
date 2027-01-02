@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from trainer_app.riding.workout_ride import WorkoutView
+from trainer_app.riding.scaled_workout import WorkoutView
 
 FREE_SPAN_S = 600  # to start with, without a workout
 GROWTH_S = 300  # each time the clock reaches the strip's end

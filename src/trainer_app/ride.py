@@ -14,7 +14,7 @@ from trainer_app.devices.trainer_session import TrainerSession
 from trainer_app.riding.modes import Erg, Resistance
 from trainer_app.riding.readings import Sample, Source
 from trainer_app.riding.ride_control import Notice, RideControl, View
-from trainer_app.workouts.workout import Workout
+from trainer_app.riding.scaled_workout import ScaledWorkout
 
 MATCH_PERIOD_S = 1.0  # power match learns, a workout moves on, and stale readings are replaced, at this pace
 
@@ -42,16 +42,14 @@ class Ride:
     def __init__(
         self,
         rig: Rig,
-        workout: Workout | None = None,
-        ftp: int | None = None,
+        workout: ScaledWorkout | None = None,
         now: Callable[[], float] = time.monotonic,
         tick_s: float = MATCH_PERIOD_S,
     ) -> None:
-        """`workout` is in watts."""
         self._rig = rig
         self._now = now
         self._tick_s = tick_s
-        self._control = RideControl(now(), workout, ftp)
+        self._control = RideControl(now(), workout)
         self._trainer = TrainerSession(self._control, self._receive(Source.TRAINER), self._trainer_changed, now)
         self._listener: RideListener | None = None
 

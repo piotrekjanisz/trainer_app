@@ -170,9 +170,9 @@ holds the pretend ones behind `--demo`.
 `riding/` is what the trainer should be doing, all of it pure and tested. `modes.py` is what the rider can ask of the
 trainer, `capabilities.py` what the trainer can do, and `readings.py` picks which source each metric shows.
 `power_match.py` works out the corrected ERG target from the trainer's and the power meter's power. `ride_clock.py` is
-the workout clock, `power_history.py` the 3 s mean of the power and its history, and `workout_ride.py` rides a workout:
-the intensity and its targets. `ride_control.py` brings these together into what the trainer is sent and the facts a
-front end shows, from the rider's keys, samples and time.
+the workout clock, `power_history.py` the 3 s mean of the power and its history, and `scaled_workout.py` the workout
+at the rider's intensity: its targets and steps. `ride_control.py` has what the rider chose and brings these together
+into what the trainer is sent and the facts a front end shows, from the rider's keys, samples and time.
 
 `workouts/` is pure and tested too: `workout.py` is the workout model and where the rider is in it at any time,
 `intervals_text.py` reads intervals.icu's workout text into it, and `power_zone.py` puts watts in a power zone.

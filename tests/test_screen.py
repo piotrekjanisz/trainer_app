@@ -11,7 +11,7 @@ from trainer_app.riding.modes import Erg, Free, Resistance
 from trainer_app.riding.power_match import Correction, Learning, Level
 from trainer_app.riding.readings import Sample, Source
 from trainer_app.riding.ride_control import RideControl, View
-from trainer_app.riding.workout_ride import WorkoutRide
+from trainer_app.riding.scaled_workout import ScaledWorkout
 from trainer_app.workouts.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
 
 THRESHOLD = Workout(
@@ -33,19 +33,20 @@ def _say(view: View, statuses: Mapping[Source, Status] = TRAINER_ON) -> Screen:
 
 def _at(elapsed_s: float, workout: Workout = THRESHOLD, intensity_percent: int = 100) -> View:
     """Riding in ERG at `elapsed_s`, with the clock running."""
-    ride = WorkoutRide(workout, ftp=250)
+    scaled = ScaledWorkout(workout, ftp=250)
     for _ in range(intensity_percent - 100):
-        ride.nudge_intensity(up=True)
-    wanted = ride.wanted(elapsed_s) or Resistance(0)
+        scaled = scaled.nudged(up=True)
+    target_w = scaled.target_w(elapsed_s)
+    wanted = Resistance(0) if target_w is None else Erg(target_w)
     return replace(
         FREE,
         wanted=wanted,
         elapsed_s=elapsed_s,
         stopped=False,
         pedalling_starts_it=False,
-        target_w=ride.target_w(elapsed_s),
-        workout=ride.view(elapsed_s),
-        power_adjustable=not ride.view(elapsed_s).over,
+        target_w=target_w,
+        workout=scaled.view(elapsed_s),
+        power_adjustable=not scaled.view(elapsed_s).over,
         resistance_adjustable=isinstance(wanted, Resistance),
     )
 
