@@ -24,14 +24,7 @@ class Listener:
     """Records what the ride tells its front end."""
 
     def __init__(self) -> None:
-        self.calls: list[str] = []  # "ride" and "devices", in order
         self.notices: list[Notice] = []
-
-    def ride_changed(self) -> None:
-        self.calls.append("ride")
-
-    def devices_changed(self) -> None:
-        self.calls.append("devices")
 
     def tell(self, notice: Notice) -> None:
         self.notices.append(notice)
@@ -85,20 +78,70 @@ async def test_the_ride_ticks_a_workout_on_to_its_next_target(monkeypatch: pytes
     trainer = Recorder()
     workout = ScaledWorkout(Workout("W", (Steady(1, Watts(200)), Steady(60, Watts(300)))))
     ride = Ride(Rig.fixed({TRAINER: trainer.connect}), workout, tick_s=0.05)
-    async with _riding(ride) as listener:
+    async with _riding(ride):
         await until(lambda: trainer.received == [Erg(200), Erg(300)])
-        assert "ride" in listener.calls
 
 
-async def test_a_sample_shows_in_the_view_and_repaints_the_ride_but_not_the_devices() -> None:
+async def test_a_sample_shows_in_the_view() -> None:
     strap = StrapRecorder(heart_rate=151)
     ride = Ride(Rig.fixed({Source.HEART_RATE_STRAP: strap.connect}), tick_s=60)
-    async with _riding(ride) as listener:
-        await until(lambda: _battery_percent(ride, Source.HEART_RATE_STRAP) == 85)  # its last status change
-        listener.calls.clear()
+    async with _riding(ride):
         await until(lambda: ride.view().shown.heart_rate_bpm == 151)
-        await until(lambda: listener.calls != [])
-        assert set(listener.calls) == {"ride"}
+
+
+class Clock:
+    """A time that only moves when told to."""
+
+    def __init__(self) -> None:
+        self.at = 0.0
+
+    def __call__(self) -> float:
+        return self.at
+
+
+@asynccontextmanager
+async def _next_step_due(trainer: Recorder, strap: StrapRecorder) -> AsyncIterator[Ride]:
+    """A ride whose workout has just reached its 300 W step, which the trainer is not sent until it is woken: the
+    next tick is a minute away."""
+    clock = Clock()
+    workout = ScaledWorkout(Workout("W", (Steady(1, Watts(200)), Steady(60, Watts(300)))))
+    rig = Rig.fixed({TRAINER: trainer.connect, Source.HEART_RATE_STRAP: strap.connect})
+    ride = Ride(rig, workout, now=clock, tick_s=60)
+    async with _riding(ride):
+        await until(lambda: trainer.received == [Erg(200)])
+        await until(lambda: _battery_percent(ride, Source.HEART_RATE_STRAP) == 85)
+        ride.toggle_pause()  # starts the workout clock
+        await asyncio.sleep(0.01)  # the trainer has been woken by that
+        clock.at = 2.0
+        yield ride
+
+
+async def test_a_sample_does_not_wake_the_trainer_but_a_key_does(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.01)
+    trainer, strap = Recorder(), StrapRecorder(heart_rate=151)
+    async with _next_step_due(trainer, strap) as ride:
+        strap.heart_rate = 152
+        await until(lambda: ride.view().shown.heart_rate_bpm == 152)
+        await asyncio.sleep(0.05)  # and a few more samples, from the trainer too
+        assert trainer.received == [Erg(200)]
+        ride.toggle_power_match()
+        await until(lambda: trainer.received == [Erg(200), Erg(300)])
+
+
+async def test_a_status_change_wakes_the_trainer() -> None:
+    trainer, strap = Recorder(), StrapRecorder(heart_rate=151)
+    async with _next_step_due(trainer, strap):
+        strap.drop()
+        await until(lambda: trainer.received == [Erg(200), Erg(300)])
+
+
+async def test_a_target_the_trainer_refuses_is_told_to_the_rider() -> None:
+    ride = Ride(Rig.fixed({TRAINER: Recorder(erg=False).connect}))
+    async with _riding(ride) as listener:
+        await _connected(ride)
+        ride.target(Erg(200))
+        await until(lambda: listener.notices != [])
+        assert listener.notices == [Notice("This trainer does not accept power targets (no ERG over FTMS)", "error")]
 
 
 async def test_a_dropped_and_reconnected_trainer_gets_the_wanted_target_again(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -119,15 +162,14 @@ async def test_a_trainer_swapped_mid_ride_takes_the_target_without_a_restart(tmp
     old, new = Recorder(), Recorder()
     nearby = Nearby((trainer_ad("AA:01", "SUITO 123"), old.connect), (trainer_ad("AA:02", "KICKR CORE"), new.connect))
     ride = Ride(Rig.remembered(path, nearby.connect))
-    async with _riding(ride) as listener:
+    async with _riding(ride):
         await _connected(ride)
         ride.target(Erg(200))
         await until(lambda: old.received == [Erg(200)])
-        listener.calls.clear()
         ride.choose(TRAINER, KnownDevice("AA:02", "KICKR CORE"))
         await until(lambda: new.received == [Erg(200)])
         assert ride.chosen == {TRAINER: KnownDevice("AA:02", "KICKR CORE")}
-        assert "devices" in listener.calls
+        assert isinstance(ride.statuses[TRAINER], Connected)
 
 
 async def test_cancelling_the_ride_disconnects_every_device() -> None:
