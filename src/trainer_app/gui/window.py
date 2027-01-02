@@ -249,9 +249,9 @@ class RideWindow:
                 self._close_dialog()
 
     def _planned_steps_left(self) -> bool:
-        """In a workout the rider has started."""
+        """Once the rider has started."""
         view = self.ride.view()
-        return view.workout is not None and not view.workout.over and view.elapsed_s > 0
+        return not view.workout.over and view.elapsed_s > 0
 
     # Dialogs.
 

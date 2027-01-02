@@ -10,6 +10,10 @@ from trainer_app.devices.bluetooth import Connector, DeviceNotFound, GattClient
 from trainer_app.devices.simulator import SimulatedPowerMeter, SimulatedStrap, SimulatedTrainer
 from trainer_app.riding.modes import Mode
 from trainer_app.riding.readings import Source
+from trainer_app.riding.scaled_workout import ScaledWorkout
+from trainer_app.workouts.workout import DEFAULT_RIDE
+
+FREE_RIDE = ScaledWorkout(DEFAULT_RIDE)
 
 
 class Nearby:

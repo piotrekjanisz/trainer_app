@@ -42,7 +42,7 @@ class Ride:
     def __init__(
         self,
         rig: Rig,
-        workout: ScaledWorkout | None = None,
+        workout: ScaledWorkout,
         now: Callable[[], float] = time.monotonic,
         tick_s: float = MATCH_PERIOD_S,
     ) -> None:
@@ -73,17 +73,18 @@ class Ride:
         self._changed()
 
     def nudge_power(self, up: bool) -> None:
-        """Left and right: the watts in ERG, or during a workout the intensity; nothing when not adjustable."""
+        """Left and right: the intensity in a step with a target, or else the rider's watts in ERG; nothing when not
+        adjustable."""
         self._control.nudge_power(up, self._now())
         self._changed()
 
     def nudge_resistance(self, up: bool) -> None:
-        """Up and down: the resistance, in resistance mode or a free-ride step; nothing when not adjustable."""
+        """Up and down: the resistance, in resistance mode; nothing when not adjustable."""
         self._control.nudge_resistance(up, self._now())
         self._changed()
 
     def erg(self) -> bool:
-        """`e`: True when the rider is to be asked for watts; during a workout, follows it in ERG again."""
+        """`e`: True when the rider is to be asked for watts; in a step with a target, follows it in ERG again."""
         answer = self._control.erg(self._now())
         if isinstance(answer, Notice):
             self._tell(answer)

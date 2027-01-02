@@ -19,8 +19,9 @@
 The folders depend on each other one way only: `gui/` on all the others, `devices/` on `riding/`, and `riding/` on
 `workouts/`.
 
-`RideControl` alone owns what the rider chose: following the workout in ERG or riding at a resistance, the last
-resistance, and the intensity, which it changes by swapping its `ScaledWorkout` for a new one. The trainer's answers
+Every ride has a workout: without a file, `DEFAULT_RIDE` in `workout.py`. `RideControl` alone owns what the rider chose:
+following the workout in ERG or riding at a resistance, the last resistance, their own target in steps without one, and
+the intensity, which it changes by swapping its `ScaledWorkout` for a new one. The trainer's answers
 correct that choice. `ScaledWorkout` knows nothing of modes or resistance.
 
 `Mode`, `Status` and `Command` are type unions in the code, drawn here as inheritance because Mermaid has no union
@@ -135,6 +136,7 @@ classDiagram
             -Mode confirmed
             -Mode sent
             -choice: in ERG or not, last resistance
+            -manual: in a step without a target
             +record(source, sample, at)
             +tick(at)
             +target(mode, at)
@@ -180,6 +182,7 @@ classDiagram
             +ending_soon
             +intensity_percent
             +over
+            +has_target
         }
         class StepView {
             +start_s
@@ -246,6 +249,7 @@ classDiagram
             +ftp
             +intensity_percent
             +nudged(up) ScaledWorkout
+            +has_targets
             +over(elapsed_s) bool
             +target_w(elapsed_s) int | None
             +view(elapsed_s) WorkoutView
@@ -407,12 +411,12 @@ classDiagram
     RideControl *-- PowerMatch
     RideControl *-- RideClock
     RideControl *-- PowerHistory
-    RideControl *-- "0..1" ScaledWorkout : at the rider's intensity
+    RideControl *-- ScaledWorkout : at the rider's intensity
     RideControl ..> Write : hands out, one at a time
     RideControl ..> View
     RideControl ..> Rejected : takes back
     View --> Mode : wanted
-    View o-- "0..1" WorkoutView
+    View o-- WorkoutView
     WorkoutView o-- "1..*" StepView : steps, as ridden
     StepView --> "0..1" Zone
     ScaledWorkout ..> WorkoutView : view

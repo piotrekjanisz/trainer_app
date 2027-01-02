@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 from trainer_app.workouts.power_zone import Zone
-from trainer_app.workouts.workout import Ramp, RiddenStep, Workout
+from trainer_app.workouts.workout import Moment, Ramp, RiddenStep, Workout
 
 MIN_INTENSITY_PERCENT = 50
 MAX_INTENSITY_PERCENT = 150
@@ -43,12 +43,17 @@ class WorkoutView:
     steps: tuple[StepView, ...]  # as ridden, repeats unrolled; the same object until the intensity changes
     step_index: int | None  # of the current step; None in an Extension
     interval_left_s: int  # whole seconds left in the current step or Extension, rounded up
-    ending_soon: bool  # the current step, which may be the last, ends within ENDING_SOON_S; never an Extension
+    ending_soon: bool  # the current step ends within ENDING_SOON_S, and it or the next one has a target
     intensity_percent: int
 
     @property
     def over(self) -> bool:
         return self.step_index is None
+
+    @property
+    def has_target(self) -> bool:
+        """Whether the current step has one, rather than being ridden in manual control."""
+        return self.step_index is not None and self.steps[self.step_index].from_w is not None
 
 
 @dataclass(frozen=True)
@@ -73,6 +78,11 @@ class ScaledWorkout:
         """Whether the last step has ended, and Extensions are ridden."""
         return self.workout.at(elapsed_s) is None
 
+    @property
+    def has_targets(self) -> bool:
+        """Whether any step has one."""
+        return any(ridden.ends_w is not None for ridden in self.workout.ridden)
+
     def target_w(self, elapsed_s: float) -> int | None:
         """The current step's target, at the intensity; None in a free-ride step and once the workout is over."""
         moment = self.workout.at(elapsed_s)
@@ -91,9 +101,15 @@ class ScaledWorkout:
             steps=self._steps,
             step_index=None if moment is None else moment.index,
             interval_left_s=interval_left_s,
-            ending_soon=moment is not None and interval_left_s <= ENDING_SOON_S,
+            ending_soon=moment is not None
+            and interval_left_s <= ENDING_SOON_S
+            and (moment.target_w is not None or self._target_after(moment)),
             intensity_percent=self.intensity_percent,
         )
+
+    def _target_after(self, moment: Moment) -> bool:
+        """Whether the step after the current one has a target; an Extension has none."""
+        return self.target_w(self.workout.ridden[moment.index].end_s) is not None
 
     @cached_property  # as the view is asked for many times a second
     def _steps(self) -> tuple[StepView, ...]:

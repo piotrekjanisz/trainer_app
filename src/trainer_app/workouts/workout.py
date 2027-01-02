@@ -158,3 +158,6 @@ class Workout:
             if seconds < ridden.end_s:
                 return Moment(index, ridden.target_w(seconds - ridden.start_s), ridden.end_s - seconds)
         return None
+
+
+DEFAULT_RIDE = Workout("Free ride", (FreeRide(1800, label="Free ride"),))  # what is ridden when no workout is given

@@ -74,7 +74,7 @@ class Gauge:
 
 @dataclass(frozen=True)
 class Left:
-    """The time: what is left of the step or the Extension, or what was ridden."""
+    """The time left of the step or the Extension."""
 
     title: str
     clock: Words
@@ -126,7 +126,7 @@ class Screen:
 def screen(view: View, statuses: Mapping[Source, Status]) -> Screen:
     """`statuses` as in `Ride.statuses`: a trainer missing from it is not chosen."""
     return Screen(
-        name="" if view.workout is None else view.workout.name,
+        name=view.workout.name,
         devices=_devices(statuses),
         left=_faded(_left(view)) if view.stopped else _left(view),
         gauge=_gauge(view),
@@ -208,8 +208,6 @@ def _match(match: Learning | Correction | None) -> Metric:
 
 def _left(view: View) -> Left:
     workout = view.workout
-    if workout is None:
-        return Left("Time ridden", Words(clock(view.elapsed_s)), "", None)
     left = clock(workout.interval_left_s)
     if workout.step_index is None:
         return Left("Workout done", Words(left), "left in this extension", None)
@@ -269,8 +267,6 @@ def _device(label: str, status: Status | None) -> DeviceLine:
 
 def _ridden(view: View) -> str:
     ridden = clock(view.elapsed_s)
-    if view.workout is None:
-        return f"{ridden} ridden"
     planned = clock(view.workout.duration_s)
     return f"{ridden} ridden, workout {planned}" if view.workout.over else f"{ridden} of {planned}"
 
@@ -286,7 +282,7 @@ def _how_to_go_on(view: View) -> str:
 def _steppers(view: View) -> tuple[Stepper, ...]:
     steppers = []
     if view.power_adjustable:
-        if view.workout is not None and not view.workout.over:
+        if view.workout.has_target:
             label, value = "Intensity", f"{view.workout.intensity_percent}%"
         else:
             label, value = "ERG target", f"{view.target_w} W"

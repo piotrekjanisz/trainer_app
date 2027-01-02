@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from fakes import Nearby, PowerMeterRecorder, Recorder, StrapRecorder, trainer_ad, until
+from fakes import FREE_RIDE, Nearby, PowerMeterRecorder, Recorder, StrapRecorder, trainer_ad, until
 
 from trainer_app.devices import remembered, rig, simulator
 from trainer_app.devices.link import Connected
@@ -60,16 +60,16 @@ async def _connected(ride: Ride, source: Source = TRAINER) -> None:
 
 async def test_a_typed_target_reaches_the_trainer() -> None:
     trainer = Recorder()
-    ride = Ride(Rig.fixed({TRAINER: trainer.connect}))
+    ride = Ride(Rig.fixed({TRAINER: trainer.connect}), FREE_RIDE)
     async with _riding(ride):
         await _connected(ride)
         ride.target(Erg(200))
-        await until(lambda: trainer.received == [Erg(200)])
+        await until(lambda: trainer.received[-1:] == [Erg(200)])
 
 
 async def test_changing_the_power_or_the_resistance_reaches_the_trainer() -> None:
     trainer = Recorder()
-    ride = Ride(Rig.fixed({TRAINER: trainer.connect}))
+    ride = Ride(Rig.fixed({TRAINER: trainer.connect}), FREE_RIDE)
     async with _riding(ride):
         await _connected(ride)
         ride.target(Erg(200))
@@ -92,7 +92,7 @@ async def test_the_ride_ticks_a_workout_on_to_its_next_target(monkeypatch: pytes
 
 async def test_a_sample_shows_in_the_view_and_repaints_the_ride_but_not_the_devices() -> None:
     strap = StrapRecorder(heart_rate=151)
-    ride = Ride(Rig.fixed({Source.HEART_RATE_STRAP: strap.connect}), tick_s=60)
+    ride = Ride(Rig.fixed({Source.HEART_RATE_STRAP: strap.connect}), FREE_RIDE, tick_s=60)
     async with _riding(ride) as listener:
         await until(lambda: _battery_percent(ride, Source.HEART_RATE_STRAP) == 85)  # its last status change
         listener.calls.clear()
@@ -104,13 +104,13 @@ async def test_a_sample_shows_in_the_view_and_repaints_the_ride_but_not_the_devi
 async def test_a_dropped_and_reconnected_trainer_gets_the_wanted_target_again(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rig, "RETRY_DELAY_S", 0.01)
     trainer = Recorder()
-    ride = Ride(Rig.fixed({TRAINER: trainer.connect}))
+    ride = Ride(Rig.fixed({TRAINER: trainer.connect}), FREE_RIDE)
     async with _riding(ride):
         await _connected(ride)
         ride.target(Erg(200))
-        await until(lambda: trainer.received == [Erg(200)])
+        await until(lambda: trainer.received[-1:] == [Erg(200)])
         trainer.drop()
-        await until(lambda: trainer.opened == 2 and trainer.received == [Erg(200), Erg(200)])
+        await until(lambda: trainer.opened == 2 and trainer.received[-2:] == [Erg(200), Erg(200)])
 
 
 async def test_a_trainer_swapped_mid_ride_takes_the_target_without_a_restart(tmp_path: Path) -> None:
@@ -118,11 +118,11 @@ async def test_a_trainer_swapped_mid_ride_takes_the_target_without_a_restart(tmp
     remembered.save(path, {TRAINER: KnownDevice("AA:01", "SUITO 123")})
     old, new = Recorder(), Recorder()
     nearby = Nearby((trainer_ad("AA:01", "SUITO 123"), old.connect), (trainer_ad("AA:02", "KICKR CORE"), new.connect))
-    ride = Ride(Rig.remembered(path, nearby.connect))
+    ride = Ride(Rig.remembered(path, nearby.connect), FREE_RIDE)
     async with _riding(ride) as listener:
         await _connected(ride)
         ride.target(Erg(200))
-        await until(lambda: old.received == [Erg(200)])
+        await until(lambda: old.received[-1:] == [Erg(200)])
         listener.calls.clear()
         ride.choose(TRAINER, KnownDevice("AA:02", "KICKR CORE"))
         await until(lambda: new.received == [Erg(200)])
@@ -137,7 +137,7 @@ async def test_cancelling_the_ride_disconnects_every_device() -> None:
         Source.HEART_RATE_STRAP: strap.connect,
         Source.POWER_METER: power_meter.connect,
     }
-    ride = Ride(Rig.fixed(devices))
+    ride = Ride(Rig.fixed(devices), FREE_RIDE)
     async with _riding(ride):
         await until(lambda: all(isinstance(ride.statuses.get(source), Connected) for source in devices))
     assert (trainer.closed, strap.closed, power_meter.closed) == (1, 1, 1)
@@ -155,7 +155,7 @@ async def test_a_trainer_without_erg_in_a_workout_tells_the_rider_it_rides_in_re
 async def test_a_pick_that_cannot_be_remembered_is_told_to_the_rider(tmp_path: Path) -> None:
     (tmp_path / "not a folder").write_text("")
     nearby = Nearby((trainer_ad("AA:01", "SUITO 123"), Recorder().connect))
-    ride = Ride(Rig.remembered(tmp_path / "not a folder" / "devices.json", nearby.connect))
+    ride = Ride(Rig.remembered(tmp_path / "not a folder" / "devices.json", nearby.connect), FREE_RIDE)
     async with _riding(ride) as listener:
         ride.choose(TRAINER, KnownDevice("AA:01", "SUITO 123"))
         assert [notice.severity for notice in listener.notices] == ["warning"]

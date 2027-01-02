@@ -44,8 +44,8 @@ finds nearby. Opens with `d`, and by itself when no trainer is remembered. The r
 **Rig**: the trainer and sensors in use for this ride, each with its status. Picks in the device picker change it one
 at a time, in the order they were made.
 
-**Workout**: a planned ride: a sequence of steps, each with a duration and a target (or none). Loaded
-from a file with `--workout`; its name is the file's name. The app's workout model is independent of any file format;
+**Workout**: what every ride follows: a sequence of steps, each with a duration and a target (or none). Loaded
+from a file with `--workout`, its name being the file's name, or else the default 30-minute free ride. The app's workout model is independent of any file format;
 each format has its own parser into it. See ADR 0003.
 
 **Step**: one part of a workout, with a duration in time and a target: steady (one target), a ramp,
@@ -56,11 +56,16 @@ or free ride. Steps may carry a label, from the line or the section they are in.
 **Repeat**: a block of steps ridden a number of times in a row (`4x`). One level only: a repeat holds
 no other repeat.
 
-**Free ride**: riding with no target: the app's mode before the rider picks one, and a workout step without a target.
-A free-ride step in an ERG workout puts the trainer in resistance mode at the rider's last resistance.
+**Free ride**: a step without a target, with the rider in manual control. After a step with a target it starts in
+resistance mode at the last resistance. Also the name of the default ride, which is one such step of 30 minutes.
+
+**Manual control**: the rider sets the resistance, or watts of their own, instead of following the workout: in every step
+without a target. What they choose carries on from one such step to the next, and ends with the next step that has a
+target.
 
 **Last resistance**: the resistance the rider last set, as the trainer took it on: clamped to its range, and not one it
-refused; 0% until one is set. Free-ride steps and Extensions are ridden at it.
+refused; 0% until one is set. A free-ride step or an Extension after a step with a target starts at it, and so does a
+ride that starts without a target. A trainer without resistance control is not sent it, and keeps its watts.
 
 **FTP**: functional threshold power, in watts, set in the config file. A target given as % FTP is
 turned into watts with it when the workout is loaded.
@@ -70,22 +75,20 @@ turned into watts with it when the workout is loaded.
 ramp's from its middle. A free-ride step has none, and neither has any step without an FTP. _Avoid_: level.
 
 **Intensity**: a percentage, 100% at the start of every run and 50-150%, that scales every remaining
-workout target. The left and right keys change it by 1% while a workout is running, in resistance mode too. An
-Extension has none. _Avoid_: bias, offset.
+workout target. The left and right keys change it by 1% during a step with a target, in resistance mode too, and at no
+other time. _Avoid_: bias, offset.
 
-**In target**: the 3 s average of the power shown is within ±5% of the target: the workout's, in resistance mode too,
-or the rider's own in ERG. The gauge is green then, and says `On target`.
+**In target**: the 3 s average of the power shown is within ±5% of the target: the step's, in resistance mode too,
+or in a step without one the rider's own in ERG. The gauge is green then, and says `On target`.
 
-**Workout clock**: the time ridden, with or without a workout; in a workout, also how far into it the rider is. It
+**Workout clock**: the time ridden, which is also how far into the workout the rider is. It
 starts on the first pedal stroke, stops by itself when cadence stays under 20 rpm for 3 s, and goes on when the rider
 pedals again. `space` pauses it, until `space` is pressed again or the rider stops pedalling and starts again,
 and resumes it after a stop of its own. The trainer
 keeps its target while it is stopped.
 
-**Extension**: a 5-minute step without a target that the app adds when the workout runs out, and again each time one
-runs out. Ridden at the rider's last resistance, with the rider in manual control: a target of their own holds across
-later Extensions. There are none without a workout. _Avoid_: cooldown (a planned step), free ride (the wider term,
-which the screen does use for what comes after the last step).
+**Extension**: a 5-minute free-ride step that the app adds when the workout runs out, and again each time one runs out.
+Like any free-ride step it is ridden in manual control. _Avoid_: cooldown (a planned step).
 
 **Strip**: the picture of the whole ride along the bottom of the screen: the workout's steps, the power ridden, and a
 line at now. It grows by 5 minutes each time the clock reaches its end.

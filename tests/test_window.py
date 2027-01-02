@@ -10,7 +10,7 @@ from pathlib import Path
 import pygame
 import pytest
 from bleak.exc import BleakError
-from fakes import Nearby, Recorder, strap_ad, trainer_ad, until
+from fakes import FREE_RIDE, Nearby, Recorder, strap_ad, trainer_ad, until
 
 from trainer_app.devices import remembered, simulator
 from trainer_app.devices.advertisement import Advertisement
@@ -27,7 +27,7 @@ from trainer_app.riding.modes import Erg, Resistance
 from trainer_app.riding.readings import Source
 from trainer_app.riding.ride_control import NO_ERG_WORKOUT, Notice
 from trainer_app.riding.scaled_workout import ScaledWorkout
-from trainer_app.workouts.workout import FreeRide, Steady, Watts, Workout
+from trainer_app.workouts.workout import DEFAULT_RIDE, FreeRide, Steady, Watts, Workout
 
 STEADY = Workout("W", (Steady(600, Watts(200)),))
 
@@ -41,10 +41,9 @@ def _no_display(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @asynccontextmanager
-async def _open(trainer: Recorder, workout: Workout | None = STEADY) -> AsyncIterator[RideWindow]:
+async def _open(trainer: Recorder, workout: Workout = STEADY) -> AsyncIterator[RideWindow]:
     """The window with the trainer connected and drawn."""
-    scaled = None if workout is None else ScaledWorkout(workout)
-    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}), scaled, tick_s=0.05)
+    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}), ScaledWorkout(workout), tick_s=0.05)
     window = RideWindow(ride, hidden=True)
     running = asyncio.create_task(window.run())
     try:
@@ -88,7 +87,7 @@ def _click(window: RideWindow, action: Action | Pick) -> None:
 
 async def test_q_disconnects_the_devices_and_closes_the_window() -> None:
     trainer = Recorder()
-    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}))
+    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}), FREE_RIDE)
     running = asyncio.create_task(RideWindow(ride, hidden=True).run())
     await until(lambda: isinstance(ride.statuses.get(Source.TRAINER), Connected))
     _press("q")
@@ -98,7 +97,7 @@ async def test_q_disconnects_the_devices_and_closes_the_window() -> None:
 
 async def test_closing_the_window_quits_too() -> None:
     trainer = Recorder()
-    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}))
+    ride = Ride(Rig.fixed({Source.TRAINER: trainer.connect}), FREE_RIDE)
     running = asyncio.create_task(RideWindow(ride, hidden=True).run())
     await until(lambda: isinstance(ride.statuses.get(Source.TRAINER), Connected))
     pygame.event.post(pygame.event.Event(pygame.QUIT))
@@ -162,7 +161,7 @@ async def test_f_is_full_screen_and_escape_leaves_it_and_never_quits() -> None:
 
 async def test_at_most_three_notices_show_each_for_5_s(monkeypatch: pytest.MonkeyPatch) -> None:
     now = 100.0
-    ride = Ride(Rig.fixed({}))
+    ride = Ride(Rig.fixed({}), FREE_RIDE)
     window = RideWindow(ride, hidden=True, now=lambda: now)
     for number in range(4):
         window.tell(Notice(str(number), "warning"))
@@ -181,35 +180,36 @@ async def test_a_notice_of_the_ride_is_shown() -> None:
 
 async def test_e_asks_for_watts_and_enter_sends_them_while_the_rides_keys_do_nothing() -> None:
     trainer = Recorder()
-    async with _open(trainer, workout=None) as window:
+    async with _open(trainer, DEFAULT_RIDE) as window:
         _press("e", "2", "q", "up", "0", "0", "enter")
-        await until(lambda: trainer.received == [Erg(200)])
+        await until(lambda: trainer.received == [Resistance(0), Erg(200)])
         assert window.dialog is None
 
 
 async def test_r_asks_for_a_resistance_and_a_click_on_set_sends_it() -> None:
     trainer = Recorder()
-    async with _open(trainer, workout=None) as window:
+    async with _open(trainer, DEFAULT_RIDE) as window:
         _press("r", "4", "0")
         await until(lambda: Action.CONFIRM in window.pressable)
         assert Action.PAUSE not in window.pressable  # nothing behind a dialog can be pressed
         _click(window, Action.CONFIRM)
-        await until(lambda: trainer.received == [Resistance(40)])
+        await until(lambda: trainer.received == [Resistance(0), Resistance(40)])
 
 
 async def test_escape_closes_the_entry_before_it_leaves_full_screen() -> None:
     trainer = Recorder()
-    async with _open(trainer, workout=None) as window:
+    async with _open(trainer, DEFAULT_RIDE) as window:
         _press("f", "e", "2", "0", "escape")
         await until(lambda: window.full_screen and window.dialog is None)
         await asyncio.sleep(0.1)
-        assert (window.full_screen, trainer.received) == (True, [])
+        assert (window.full_screen, trainer.received) == (True, [Resistance(0)])
         _press("escape")
         await until(lambda: not window.full_screen)
 
 
-async def test_quitting_a_started_workout_asks_first_and_escape_stays() -> None:
-    async with _open(Recorder()) as window:
+@pytest.mark.parametrize("workout", [STEADY, DEFAULT_RIDE])
+async def test_quitting_a_started_workout_asks_first_and_escape_stays(workout: Workout) -> None:
+    async with _open(Recorder(), workout) as window:
         await until(lambda: window.ride.view().elapsed_s > 0)
         _press("q")
         await until(lambda: isinstance(window.dialog, QuitQuestion))
@@ -221,9 +221,8 @@ async def test_quitting_a_started_workout_asks_first_and_escape_stays() -> None:
         await until(lambda: not window.is_open)
 
 
-@pytest.mark.parametrize("workout", [None, Workout("W", (Steady(0, Watts(200)),))])
-async def test_quitting_without_planned_steps_left_does_not_ask(workout: Workout | None) -> None:
-    async with _open(Recorder(), workout) as window:
+async def test_quitting_in_an_extension_does_not_ask() -> None:
+    async with _open(Recorder(), Workout("W", (FreeRide(0),))) as window:
         await until(lambda: window.ride.view().elapsed_s > 0)
         _press("q")
         await until(lambda: not window.is_open)
@@ -240,7 +239,7 @@ def _rows(window: RideWindow) -> list[tuple[str, str]]:
 
 @asynccontextmanager
 async def _open_with(nearby: Nearby, path: Path) -> AsyncIterator[RideWindow]:
-    window = RideWindow(Ride(Rig.remembered(path, nearby.connect)), nearby.scan, hidden=True)
+    window = RideWindow(Ride(Rig.remembered(path, nearby.connect), FREE_RIDE), nearby.scan, hidden=True)
     running = asyncio.create_task(window.run())
     try:
         await until(lambda: bool(window.pressable))
@@ -294,7 +293,9 @@ async def test_a_scan_that_fails_is_told_and_the_ride_goes_on(tmp_path: Path) ->
         raise BleakError("Bluetooth is off")
         yield
 
-    window = RideWindow(Ride(Rig.remembered(tmp_path / "devices.json", Nearby().connect)), __scan, hidden=True)
+    window = RideWindow(
+        Ride(Rig.remembered(tmp_path / "devices.json", Nearby().connect), FREE_RIDE), __scan, hidden=True
+    )
     running = asyncio.create_task(window.run())
     await until(lambda: [n.text for n in window.notices()] == ["Cannot look for devices: Bluetooth is off"])
     _press("escape", "q")
@@ -302,7 +303,7 @@ async def test_a_scan_that_fails_is_told_and_the_ride_goes_on(tmp_path: Path) ->
 
 
 async def test_with_the_demos_devices_there_is_no_picker() -> None:
-    async with _open(Recorder(), workout=None) as window:
+    async with _open(Recorder(), DEFAULT_RIDE) as window:
         _press("d", "f")
         await until(lambda: window.full_screen)
         assert window.dialog is None

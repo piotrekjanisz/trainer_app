@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
+from fakes import FREE_RIDE
 
 from trainer_app.devices.link import Connected, Looking, Retrying, Status
 from trainer_app.gui.screen import Action, Button, DeviceLine, Gauge, Left, Metric, Role, Screen, Stepper, Words, screen
@@ -12,7 +13,7 @@ from trainer_app.riding.power_match import Correction, Learning, Level
 from trainer_app.riding.readings import Sample, Source
 from trainer_app.riding.ride_control import RideControl, View
 from trainer_app.riding.scaled_workout import ScaledWorkout
-from trainer_app.workouts.workout import FreeRide, Ramp, Repeat, Steady, Watts, Workout
+from trainer_app.workouts.workout import DEFAULT_RIDE, FreeRide, Ramp, Repeat, Steady, Watts, Workout
 
 THRESHOLD = Workout(
     "4 x 4 threshold",
@@ -23,7 +24,8 @@ THRESHOLD = Workout(
         Steady(300, Watts(120)),
     ),
 )
-FREE = RideControl(at=0).view(0)  # no workout, nothing sending, no target
+FREE = replace(RideControl(at=0, workout=FREE_RIDE).view(0), wanted=Free(), resistance_adjustable=False)
+"""The default ride with nothing sending, on a trainer that has taken nothing on."""
 TRAINER_ON: Mapping[Source, Status] = {Source.TRAINER: Connected("KICKR", "AA:00")}
 
 
@@ -46,7 +48,7 @@ def _at(elapsed_s: float, workout: Workout = THRESHOLD, intensity_percent: int =
         pedalling_starts_it=False,
         target_w=target_w,
         workout=scaled.view(elapsed_s),
-        power_adjustable=not scaled.view(elapsed_s).over,
+        power_adjustable=target_w is not None,
         resistance_adjustable=isinstance(wanted, Resistance),
     )
 
@@ -152,8 +154,13 @@ def test_the_time_is_faded_while_the_clock_is_stopped_also_in_a_steps_last_10_s(
     assert _say(replace(_at(595), stopped=True)).left.clock.role is Role.MUTED
 
 
-def test_without_a_workout_the_left_counts_the_time_ridden_up() -> None:
-    assert _say(replace(FREE, elapsed_s=1162.9, stopped=False)).left == Left("Time ridden", Words("19:22"), "", None)
+def test_the_default_ride_counts_down_from_30_minutes_and_then_goes_on_in_extensions_without_a_warning() -> None:
+    assert _say(FREE).name == "Free ride"
+    assert _say(FREE).left == Left("Free ride", Words("30:00", Role.MUTED), "left", "5:00 free ride")
+    assert _say(_at(1795, DEFAULT_RIDE)).left.clock == Words("0:05")
+    done = _say(_at(1801, DEFAULT_RIDE))
+    assert done.left == Left("Workout done", Words("4:59"), "left in this extension", None)
+    assert done.ridden == "30:01 ridden, workout 30:00"
 
 
 def test_in_an_extension_the_left_says_workout_done_with_a_countdown_that_never_warns() -> None:
@@ -202,7 +209,6 @@ def test_a_trainer_not_chosen_is_said_and_a_sensor_not_chosen_is_left_out() -> N
         DeviceLine(Role.MUTED, "Trainer", "Not chosen", ""),
         DeviceLine(Role.WARNING, "Heart rate", "Looking…", ""),
     )
-    assert _say(FREE).name == ""
 
 
 # --- above the strip
@@ -211,7 +217,7 @@ def test_a_trainer_not_chosen_is_said_and_a_sensor_not_chosen_is_left_out() -> N
 def test_above_the_strip_is_the_time_ridden() -> None:
     assert _say(_at(1161)).ridden == "19:21 of 48:00"
     assert _say(_at(2880 + 130)).ridden == "50:10 ridden, workout 48:00"
-    assert _say(replace(FREE, elapsed_s=65)).ridden == "1:05 ridden"
+    assert _say(_at(754, DEFAULT_RIDE)).ridden == "12:34 of 30:00"
 
 
 @pytest.mark.parametrize(
@@ -264,5 +270,8 @@ def test_a_pair_of_minus_and_plus_is_there_only_when_it_has_something_to_change(
     guided = replace(_at(700, intensity_percent=102), wanted=Resistance(40), resistance_adjustable=True)
     assert _say(guided).steppers == (intensity, resistance)
     assert _say(replace(FREE, wanted=Erg(200), target_w=200, power_adjustable=True)).steppers == (watts,)
+    own_watts = {"wanted": Erg(200), "target_w": 200, "power_adjustable": True, "resistance_adjustable": False}
+    free_ride_step = _at(70, Workout("W", (Steady(60, Watts(250)), FreeRide(60))))
+    assert _say(replace(free_ride_step, **own_watts)).steppers == (watts,)  # type: ignore[arg-type]
     extension = replace(_at(4000), wanted=Erg(200), target_w=200, power_adjustable=True, resistance_adjustable=False)
     assert _say(extension).steppers == (watts,)

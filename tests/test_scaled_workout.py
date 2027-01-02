@@ -109,7 +109,8 @@ def test_a_free_ride_step_has_no_target() -> None:
         (599.5, 1, True),
         (600, 240, False),
         (2400, 180, False),  # a free-ride step counts down too
-        (2570, 10, True),  # and the last step warns too
+        (2275, 5, True),  # into a free-ride step
+        (2570, 10, False),  # out of one, into an Extension
     ],
 )
 def test_the_interval_is_ending_soon_in_its_last_10_s(
@@ -118,6 +119,12 @@ def test_the_interval_is_ending_soon_in_its_last_10_s(
     scaled = ScaledWorkout(THRESHOLD)
     view = scaled.view(elapsed_s)
     assert (view.interval_left_s, view.ending_soon) == (interval_left_s, ending_soon)
+
+
+def test_a_free_ride_step_warns_only_when_the_next_step_has_a_target() -> None:
+    steps = (FreeRide(60), FreeRide(60), Ramp(0, Watts(100), Watts(200)), Steady(60, Watts(200)))
+    scaled = ScaledWorkout(Workout("W", steps))
+    assert [scaled.view(at).ending_soon for at in (55, 109, 110, 175)] == [False, False, True, True]
 
 
 def test_a_ramp_of_no_length_is_listed_with_both_its_ends_and_skipped() -> None:
