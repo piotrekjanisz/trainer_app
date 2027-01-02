@@ -24,7 +24,7 @@ THRESHOLD = Workout(
     ),
 )
 FREE = RideControl(at=0).view(0)  # no workout, nothing sending, no target
-TRAINER_ON: Mapping[Source, Status] = {Source.TRAINER: Connected("KICKR", "AA:00", "ERG: 0-900 W")}
+TRAINER_ON: Mapping[Source, Status] = {Source.TRAINER: Connected("KICKR", "AA:00")}
 
 
 def _say(view: View, statuses: Mapping[Source, Status] = TRAINER_ON) -> Screen:
@@ -177,9 +177,9 @@ def test_the_top_has_the_workouts_name_and_each_device_with_its_battery() -> Non
     said = _say(
         _at(0),
         {
-            Source.TRAINER: Connected("KICKR CORE", "AA:00", "ERG: 0-900 W, resistance: level 0-20"),
+            Source.TRAINER: Connected("KICKR CORE", "AA:00"),
             Source.HEART_RATE_STRAP: Retrying("Connection lost"),
-            Source.POWER_METER: Connected("ASSIOMA", "CC:00", "battery 70%"),
+            Source.POWER_METER: Connected("ASSIOMA", "CC:00", battery_percent=70),
         },
     )
     assert said.name == "4 x 4 threshold"
@@ -188,6 +188,13 @@ def test_the_top_has_the_workouts_name_and_each_device_with_its_battery() -> Non
         DeviceLine(Role.ERROR, "Heart rate, retrying", "Connection lost", ""),
         DeviceLine(Role.GOOD, "Power meter", "ASSIOMA", "70%"),
     )
+
+
+def test_an_empty_battery_is_shown_and_one_not_reported_is_not() -> None:
+    strap = Connected("Polar H10", "BB:00", battery_percent=0)
+    meter = Connected("ASSIOMA", "CC:00", battery_percent=None)
+    devices = _say(FREE, {Source.HEART_RATE_STRAP: strap, Source.POWER_METER: meter}).devices
+    assert [device.battery for device in devices[1:]] == ["0%", ""]
 
 
 def test_a_trainer_not_chosen_is_said_and_a_sensor_not_chosen_is_left_out() -> None:

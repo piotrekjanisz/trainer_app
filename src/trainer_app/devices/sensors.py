@@ -1,4 +1,4 @@
-"""Using a sensor: its data as samples, and its battery for the screen."""
+"""Using a sensor: its data as samples, and its battery level."""
 
 import asyncio
 import time
@@ -40,16 +40,16 @@ async def start_power_meter(client: GattClient, on_sample: Callable[[Sample], No
 
 
 def session(start: Start, on_sample: Callable[[Sample], None], now: Callable[[], float] = time.monotonic) -> Session:
-    """A link.Session for a sensor: starts it, shows its battery if it reports one, then waits until cancelled."""
+    """A link.Session for a sensor: starts it, reports its battery level if it has one, then waits until cancelled."""
 
-    async def __use(client: GattClient, describe_device: Callable[[str], None]) -> None:
+    async def __use(client: GattClient, report_battery: Callable[[int], None]) -> None:
         await start(client, on_sample, now)
         try:
-            battery = (await client.read_gatt_char(BATTERY_LEVEL))[0]
+            battery_percent = (await client.read_gatt_char(BATTERY_LEVEL))[0]
         except BleakError:  # no Battery Service
             pass
         else:
-            describe_device(f"battery {battery}%")
+            report_battery(battery_percent)
         await asyncio.Event().wait()
 
     return __use

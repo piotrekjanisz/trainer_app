@@ -32,18 +32,18 @@ async def _running(coroutine: Coroutine[Any, Any, Any], condition: Callable[[], 
     return task
 
 
-async def test_reports_the_device_with_the_details_its_session_gives() -> None:
+async def test_reports_the_device_with_the_battery_level_its_session_gives() -> None:
     statuses: list[Status] = []
 
-    async def session(client: GattClient, describe: Callable[[str], None]) -> None:
-        describe("battery 80%")
+    async def session(client: GattClient, report_battery: Callable[[int], None]) -> None:
+        report_battery(80)
         await asyncio.Event().wait()
 
     task = await _running(
         stay_connected(FakeConnector(), session, statuses.append, retry_delay_s=0), lambda: len(statuses) == 3
     )
     task.cancel()
-    assert statuses == [Looking(), Connected("Strap", "AA:BB"), Connected("Strap", "AA:BB", "battery 80%")]
+    assert statuses == [Looking(), Connected("Strap", "AA:BB"), Connected("Strap", "AA:BB", battery_percent=80)]
 
 
 async def test_a_dropped_device_ends_its_session_and_is_connected_again() -> None:
@@ -51,7 +51,7 @@ async def test_a_dropped_device_ends_its_session_and_is_connected_again() -> Non
     statuses: list[Status] = []
     sessions: list[str] = []
 
-    async def session(client: GattClient, describe: Callable[[str], None]) -> None:
+    async def session(client: GattClient, report_battery: Callable[[int], None]) -> None:
         sessions.append("started")
         try:
             await asyncio.Event().wait()
@@ -93,5 +93,5 @@ async def test_a_device_that_cannot_be_used_is_retried_with_the_reason() -> None
     ]
 
 
-async def _forever(client: GattClient, describe: Callable[[str], None]) -> None:
+async def _forever(client: GattClient, report_battery: Callable[[int], None]) -> None:
     await asyncio.Event().wait()

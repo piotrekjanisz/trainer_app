@@ -8,12 +8,14 @@ from trainer_app.devices.simulator import SimulatedPowerMeter, SimulatedStrap
 from trainer_app.riding.readings import Sample
 
 
-async def test_a_strap_passes_on_each_heart_rate_and_its_battery_is_shown() -> None:
+async def test_a_strap_passes_on_each_heart_rate_and_reports_its_battery_level() -> None:
     strap = SimulatedStrap(heart_rate=lambda: 131, battery_percent=85)
     samples: list[Sample] = []
-    details: list[str] = []
-    using = asyncio.ensure_future(sensors.session(sensors.start_heart_rate, samples.append)(strap, details.append))
-    await until(lambda: details == ["battery 85%"])
+    battery_levels: list[int] = []
+    using = asyncio.ensure_future(
+        sensors.session(sensors.start_heart_rate, samples.append)(strap, battery_levels.append)
+    )
+    await until(lambda: battery_levels == [85])
     await strap.send()
     assert samples == [Sample(heart_rate_bpm=131)]
     assert not using.done()  # in use until cancelled
@@ -24,11 +26,13 @@ async def test_a_sensor_without_a_battery_level_still_passes_on_its_data(monkeyp
     monkeypatch.setattr(simulator, "DATA_PERIOD_S", 0.001)
     strap = SimulatedStrap(heart_rate=lambda: 131, battery_percent=None)
     samples: list[Sample] = []
-    details: list[str] = []
-    using = asyncio.ensure_future(sensors.session(sensors.start_heart_rate, samples.append)(strap, details.append))
+    battery_levels: list[int] = []
+    using = asyncio.ensure_future(
+        sensors.session(sensors.start_heart_rate, samples.append)(strap, battery_levels.append)
+    )
     sending = asyncio.create_task(strap.ride())
     await until(lambda: samples != [])
-    assert (samples[0], details) == (Sample(heart_rate_bpm=131), [])
+    assert (samples[0], battery_levels) == (Sample(heart_rate_bpm=131), [])
     using.cancel()
     sending.cancel()
 

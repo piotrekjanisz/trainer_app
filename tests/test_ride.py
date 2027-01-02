@@ -49,6 +49,11 @@ async def _riding(ride: Ride, listener: Listener | None = None) -> AsyncIterator
         await asyncio.gather(running, return_exceptions=True)
 
 
+def _battery_percent(ride: Ride, source: Source) -> int | None:
+    status = ride.statuses.get(source)
+    return status.battery_percent if isinstance(status, Connected) else None
+
+
 async def _connected(ride: Ride, source: Source = TRAINER) -> None:
     await until(lambda: isinstance(ride.statuses.get(source), Connected))
 
@@ -89,7 +94,7 @@ async def test_a_sample_shows_in_the_view_and_repaints_the_ride_but_not_the_devi
     strap = StrapRecorder(heart_rate=151)
     ride = Ride(Rig.fixed({Source.HEART_RATE_STRAP: strap.connect}), tick_s=60)
     async with _riding(ride) as listener:
-        await until(lambda: "battery" in str(ride.statuses.get(Source.HEART_RATE_STRAP)))
+        await until(lambda: _battery_percent(ride, Source.HEART_RATE_STRAP) == 85)  # its last status change
         listener.calls.clear()
         await until(lambda: ride.view().shown.heart_rate_bpm == 151)
         await until(lambda: listener.calls != [])
